@@ -27,3 +27,11 @@ Settings → Secrets and variables → Actions me ye secrets daalo:
 Secret na ho to workflow warning ke saath **unsigned** APK banata hai —
 woh test ke liye hai, baantne ke liye nahi. Keystore banana aur
 secrets daalna malik ka kaam hai; koi key yahan invent nahi ki gayi.
+
+## Workflow files kahan hain
+`.github/workflows/build.yml` aur `release.yml` taiyaar hain, par Muse
+GitHub App ko workflow files likhne ki permission nahi hai (403). Isliye
+repo me inki copy `docs/workflows/` me rakhi hai. Malik ko ye do files
+GitHub web se `.github/workflows/` me daalni hain (Add file → Create new
+file → path `.github/workflows/build.yml`, content copy) — uske baad CI
+apne aap chalega. Ye ek-baari ka step hai.
