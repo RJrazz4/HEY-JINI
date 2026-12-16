@@ -36,7 +36,7 @@ jobs:
           repository: antigem/antigem
           ref: a8045999a45b31b46e1d0f0f75bc543b85cd102b
           path: upstream
-          fetch-depth: 0
+          fetch-depth: 1
 
       - name: Fetch Termux build submodules
         working-directory: upstream
