@@ -34,7 +34,7 @@ jobs:
         uses: actions/checkout@v4
         with:
           repository: antigem/antigem
-          ref: a804599
+          ref: a8045999a45b31b46e1d0f0f75bc543b85cd102b
           path: upstream
           fetch-depth: 0
 
