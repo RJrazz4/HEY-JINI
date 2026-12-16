@@ -209,4 +209,91 @@ patch(
     "picker saare antigravity models",
 )
 
+# 6) HEY JINI pehchan + private (Hero, 17 Dec 2026): app ke andar har jagah
+#    HEY JINI naam, update sirf Hero ke private repo se, support/donate/about
+#    upstream ki taraf nahi. Package ai.antigem aur ~/.antigem paths locked
+#    (Termux lambai) — woh andar ki machine hai, dikhne wala naam nahi.
+PRIVATE_REPO = "RJrazz4/HEY-JINI"
+
+# 6a) Dikhne wala naam: strings.xml + i18n values me AntiGem -> HEY JINI.
+#     Paths (.antigem, ~/.antigem) aur format key chhode gaye hain.
+def rename_visible(text):
+    text = re.sub(r"(?<![\w./~-])AntiGem(?![\w-])", "HEY JINI", text)
+    text = re.sub(r"(?<![\w./~-])antiGem(?![\w-])", "HEY JINI", text)
+    return text
+
+for rel in ("app/src/main/res/values/strings.xml", "app/src/main/assets/i18n/en.json"):
+    p = upstream / rel
+    t = p.read_text(encoding="utf-8")
+    t2 = rename_visible(t)
+    assert t2 != t, f"naam badlav nahi hua: {rel}"
+    p.write_text(t2, encoding="utf-8")
+    print(f"HEY JINI naam lag gaya: {rel}")
+
+# 6b) Hardcoded dikhne wale naam (settings/about/mode labels)
+for rel, old, new in [
+    ("app/src/main/java/ai/antigem/ui/settings/SettingsDialog.kt",
+     'contentDescription = "AntiGem",', 'contentDescription = "HEY JINI",'),
+    ("app/src/main/java/ai/antigem/ui/settings/SettingsDialog.kt",
+     'text = "AntiGem",', 'text = "HEY JINI",'),
+    ("app/src/main/java/ai/antigem/ui/settings/ServersSettingsScreen.kt",
+     'ModeOption("AntiGem",', 'ModeOption("HEY JINI",'),
+    ("app/src/main/java/ai/antigem/ui/settings/chroot/ChrootSettingsScreens.kt",
+     'ChrootSection("AntiGem",', 'ChrootSection("HEY JINI",'),
+    ("app/src/main/java/ai/antigem/ui/settings/DeveloperRuntimeScreen.kt",
+     '"AntiGem" to "${BuildConfig.VERSION_NAME}', '"HEY JINI" to "${BuildConfig.VERSION_NAME}'),
+    ("app/src/main/java/ai/antigem/ui/settings/LocalToolsInstallDialog.kt",
+     'text = "Auto-downloads verified AntiGem rootfs', 'text = "Auto-downloads verified HEY JINI rootfs'),
+]:
+    patch(rel, old, new, f"naam {rel.split('/')[-1]}")
+
+# 6c) Update sirf Hero ke private repo se — upstream v2.0.9 popup band.
+#     Private repo ka raw bina token nahi khulta, isliye popup aayega hi nahi;
+#     naya APK yahin se (chat/CI artifact) milega, upstream se kabhi nahi.
+patch("app/src/main/java/ai/antigem/data/updater/AppUpdateManager.kt",
+      'private const val DEFAULT_VERSION_URL = "https://raw.githubusercontent.com/antigem/antigem/standalone/version.json"',
+      f'private const val DEFAULT_VERSION_URL = "https://raw.githubusercontent.com/{PRIVATE_REPO}/main/version.json" // HEY JINI: update sirf apne private repo se',
+      "update private repo")
+patch("app/src/main/java/ai/antigem/data/updater/AppUpdateManager.kt",
+      '"https://github.com/antigem/antigem/releases/download/v$versionName/AntiGem-v$versionName$suffix.apk"',
+      f'"https://github.com/{PRIVATE_REPO}/releases/download/v$versionName/HEY-JINI-v$versionName$suffix.apk"',
+      "update APK private repo")
+patch("app/src/main/java/ai/antigem/ui/updater/AppUpdateDialog.kt",
+      'android.net.Uri.parse("https://github.com/antigem/antigem")',
+      f'android.net.Uri.parse("https://github.com/{PRIVATE_REPO}")',
+      "update dialog GitHub private")
+
+# 6d) Support / donate / about — sab Hero ke private repo ki taraf.
+for rel, old, new, label in [
+    ("app/src/main/java/ai/antigem/crash/CrashActivity.kt",
+     'const val ISSUES_URL = "https://github.com/antigem/antigem/issues/new"',
+     f'const val ISSUES_URL = "https://github.com/{PRIVATE_REPO}/issues/new"', "crash support private"),
+    ("app/src/main/java/ai/antigem/ui/donate/Donate.kt",
+     'const val CONTRIBUTORS_URL = "https://github.com/antigem/antigem/graphs/contributors"',
+     f'const val CONTRIBUTORS_URL = "https://github.com/{PRIVATE_REPO}/graphs/contributors"', "contributors private"),
+    ("app/src/main/java/ai/antigem/ui/donate/Donate.kt",
+     'const val ISSUES_URL = "https://github.com/antigem/antigem/issues/new"',
+     f'const val ISSUES_URL = "https://github.com/{PRIVATE_REPO}/issues/new"', "donate issues private"),
+    ("app/src/main/java/ai/antigem/ui/donate/Donate.kt",
+     'Link("🥟", { L.donate.page.buyMeAMomo }, "buymemomo.com/antigem", "https://buymemomo.com/antigem"),',
+     f'Link("☁️", {{ L.donate.page.buyMeAMomo }}, "github.com/{PRIVATE_REPO}", "https://github.com/{PRIVATE_REPO}"),',
+     "donate link private"),
+    ("app/src/main/java/ai/antigem/ui/onboarding/SecurityReviewDialog.kt",
+     'private const val SAFETY_GUIDE_URL = "https://github.com/antigem/antigem/blob/standalone/docs/safety.md"',
+     f'private const val SAFETY_GUIDE_URL = "https://github.com/{PRIVATE_REPO}"', "safety guide private"),
+    ("app/src/main/java/ai/antigem/ui/settings/SettingsDialog.kt",
+     'val intent = Intent(Intent.ACTION_VIEW, Uri.parse("https://github.com/antigem/antigem"))',
+     f'val intent = Intent(Intent.ACTION_VIEW, Uri.parse("https://github.com/{PRIVATE_REPO}"))', "about GitHub private"),
+    ("app/src/main/java/ai/antigem/ui/settings/SettingsDialog.kt",
+     'text = "github.com/antigem/antigem",',
+     f'text = "github.com/{PRIVATE_REPO}",', "about GitHub text private"),
+    ("app/src/main/java/ai/antigem/ui/settings/SettingsDialog.kt",
+     'val intent = Intent(Intent.ACTION_VIEW, Uri.parse("https://github.com/antigem/antigem/releases"))',
+     f'val intent = Intent(Intent.ACTION_VIEW, Uri.parse("https://github.com/{PRIVATE_REPO}/releases"))', "about releases private"),
+    ("app/src/main/java/ai/antigem/ui/settings/chroot/ChrootBuildScreen.kt",
+     'private const val RELEASES_PAGE = "https://github.com/antigem/antigem/releases/latest"',
+     f'private const val RELEASES_PAGE = "https://github.com/{PRIVATE_REPO}/releases/latest"', "chroot releases private"),
+]:
+    patch(rel, old, new, label)
+
 print("BRANDING OVERLAY DONE")
