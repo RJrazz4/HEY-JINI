@@ -1,0 +1,85 @@
+name: Full Build (HEY JINI)
+
+# First full build: builds vendored llama.cpp (native) + Rust cores + app, all in CI.
+# Nothing is built on the user's PC. Free on public repos; private repos use minutes
+# (this workflow is long - a full native build can take 20-40 min).
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - ".github/workflows/full-build.yml"
+      - "core-jini/**"
+      - "jini-tools/**"
+      - "upstream.lock.json"
+
+concurrency:
+  group: full-build-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  full:
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          submodules: recursive
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "21"
+
+      - name: Android SDK (platform 36, build-tools, NDK, CMake)
+        uses: android-actions/setup-android@v3
+        with:
+          packages: "platform-tools platforms;android-36 build-tools;36.0.0 ndk;27.0.12077973 cmake;3.31.6"
+
+      - name: Rust (stable) + Android targets
+        uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: aarch64-linux-android,armv7-linux-androideabi,x86_64-linux-android
+
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: "9.6.1"
+
+      - name: Cache cargo + native build
+        uses: actions/cache@v4
+        with:
+          path: |
+            ~/.cargo/registry
+            ~/.cargo/git
+            core-jini/target
+            jini-tools/target
+            app/.cxx
+            app/build/generated/llama
+          key: full-${{ runner.os }}-${{ hashFiles('upstream.lock.json', '**/Cargo.lock') }}
+          restore-keys: full-${{ runner.os }}-
+
+      - name: Build Rust cores for Android
+        env:
+          ANDROID_NDK_HOME: ${{ env.ANDROID_HOME }}/ndk/27.0.12077973
+        run: |
+          set -e
+          rustup target add aarch64-linux-android armv7-linux-androideabi x86_64-linux-android
+          cargo install cargo-ndk --locked || true
+          # cargo-ndk wires the NDK clang linkers for each ABI.
+          for crate in core-jini jini-tools; do
+            (cd "$crate" && cargo ndk -t arm64-v8a -t armeabi-v7a -t x86_64 -o ../app/src/main/jniLibs build --release)
+          done
+          echo "jniLibs:"; find app/src/main/jniLibs -name '*.so' | head -20
+
+      - name: Build debug APK (native llama.cpp via CMake ExternalProject)
+        env:
+          ANDROID_NDK_HOME: ${{ env.ANDROID_HOME }}/ndk/27.0.12077973
+        run: gradle :app:assembleDebug --stacktrace --console=plain
+
+      - name: Upload APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: hey-jini-full-apk
+          path: app/build/outputs/apk/debug/*.apk
+          if-no-files-found: error
