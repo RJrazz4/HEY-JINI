@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Hinglish default. Baaki bhashaen i18n/ se judti hain; nayi bhasha = ek file. -->
+<resources>
+    <string name="app_name">HEY JINI</string>
+    <string name="tagline">Listen · Think · Act · Explore</string>
+    <string name="greeting">Hey! Main Jini hoon, bolo kya karna hai?</string>
+</resources>

@@ -1,0 +1,9 @@
+{
+  "version_code": 1,
+  "version_name": "0.1.0",
+  "min_supported_version_code": 1,
+  "changelog": [
+    "HEY JINI Phase 1 core pillar structure: app, core-jini, jini-tools, jini-ipc modules, Hinglish default, release workflow"
+  ],
+  "is_critical": false
+}
