@@ -1,6 +1,6 @@
 {
   "upstream": "antigem/antigem",
-  "commit": "a804599",
+  "commit": "a8045999a45b31b46e1d0f0f75bc543b85cd102b",
   "version": "2.0.9-beta.7",
   "package": "ai.antigem",
   "note": "Poora base CI me pinned commit se aata hai; branding overlay branding/apply-branding.py lagata hai. Update = commit badlo, build verify karo."
