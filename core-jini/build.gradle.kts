@@ -5,6 +5,7 @@ plugins {
 android {
     namespace = "ai.antigem.jini.core"
     compileSdk = 37
+    compileSdkMinor = 2
 
     defaultConfig {
         minSdk = 24

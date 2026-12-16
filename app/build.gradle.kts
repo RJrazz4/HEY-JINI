@@ -27,6 +27,7 @@ android {
     // Branding sirf upar ki parat me hai (naam, icon, rang, bhasha).
     namespace = "ai.antigem"
     compileSdk = 37
+    compileSdkMinor = 2
 
     defaultConfig {
         applicationId = "ai.antigem"
