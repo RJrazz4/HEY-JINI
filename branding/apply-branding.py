@@ -296,4 +296,36 @@ for rel, old, new, label in [
 ]:
     patch(rel, old, new, label)
 
+# 7) Private mirror (Hero, 17 Dec 2026 — docs/PRIVATE-MIRROR.md):
+#    render bundle (9.7 MB) APK ke andar se chalega, upstream download nahi.
+#    Rootfs (400 MB) APK me nahi ja sakta aur private release bina token
+#    nahi khulta — uska faisla Hero ke paas hai; tab tak SHA-pinned public
+#    download chalega (kuch upload nahi hota, sirf public file aati hai),
+#    par download par purana naam (GeminiApp) nahi jayega.
+patch(
+    "app/src/main/java/ai/antigem/data/render/RenderBundle.kt",
+    """            http.newCall(Request.Builder().url(BUNDLE_URL).build()).execute().use { resp ->
+                if (!resp.isSuccessful) throw IOException("Download failed: HTTP ${resp.code}")
+                val body = resp.body ?: throw IOException("Download failed: empty response")
+                val total = body.contentLength().takeIf { it > 0 } ?: BUNDLE_SIZE
+                body.byteStream().use { input ->""",
+    """            // HEY JINI: bundle APK ke andar (assets/render/) ho to wahin se lo —
+            // upstream download nahi. Na ho to purana download rasta. SHA pin dono par.
+            val localBundle = runCatching { app.assets.open("render/$ZIP_NAME") }.getOrNull()
+            val resp = if (localBundle == null) http.newCall(Request.Builder().url(BUNDLE_URL).build()).execute() else null
+            resp.use { r ->
+                if (r != null && !r.isSuccessful) throw IOException("Download failed: HTTP ${r.code}")
+                val total = r?.body?.contentLength()?.takeIf { it > 0 } ?: BUNDLE_SIZE
+                (localBundle ?: r?.body?.byteStream() ?: throw IOException("Download failed: empty response")).use { input ->""",
+    "render bundle APK ke andar se",
+)
+lem = upstream / "app/src/main/java/ai/antigem/data/local/LocalEnvironmentManager.kt"
+t = lem.read_text(encoding="utf-8")
+assert t.count('"GeminiApp-LocalTerminal/') == 3, "rootfs UA anchor nahi mila"
+assert t.count('"GeminiApp-BootstrapInstaller/') == 2, "bootstrap UA anchor nahi mila"
+t = t.replace('"GeminiApp-LocalTerminal/', '"HEY-JINI/')
+t = t.replace('"GeminiApp-BootstrapInstaller/', '"HEY-JINI-Bootstrap/')
+lem.write_text(t, encoding="utf-8")
+print("patch lag gaya: rootfs download UA -> HEY-JINI")
+
 print("BRANDING OVERLAY DONE")

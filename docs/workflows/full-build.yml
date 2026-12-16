@@ -67,6 +67,17 @@ jobs:
             echo "keystore secret nahi hai — debug key se sign hoga"
           fi
 
+      # Render bundle (9.7 MB) APK ke andar: app runtime par upstream se
+      # download nahi karega (overlay patch assets/render/ se padhta hai).
+      # CI build-time par public file leta hai, SHA pin se verify karke.
+      # Rootfs (400 MB) isme nahi — dekho docs/PRIVATE-MIRROR.md.
+      - name: Fetch render bundle into APK assets
+        run: |
+          mkdir -p upstream/app/src/main/assets/render
+          curl -fsSL -o upstream/app/src/main/assets/render/antigem-render-bundle-v1.zip \
+            https://github.com/antigem/antigem/releases/download/render-v1/antigem-render-bundle-v1.zip
+          echo "c5e97bbeba24d2970c8c4a7ad502ac8c4292b9ef3db5eac64287913ce954f34a  upstream/app/src/main/assets/render/antigem-render-bundle-v1.zip" | sha256sum -c -
+
       - name: Apply HEY JINI branding overlay
         run: |
           pip install --quiet pillow
