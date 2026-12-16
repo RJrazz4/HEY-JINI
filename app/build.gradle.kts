@@ -50,6 +50,14 @@ android {
     }
 
     buildTypes {
+        // Test APK AntiGem ke SAATH install hota hai: debug variant ka
+        // applicationId alag (ai.antigem.jinitest) taaki phone par pehle se
+        // chalta AntiGem, uska connect/API setup aur data bilkul na chhuye.
+        // Release package ai.antigem hi LOCKED rahega (upar defaultConfig).
+        debug {
+            applicationIdSuffix = ".jinitest"
+            versionNameSuffix = "-test"
+        }
         release {
             isMinifyEnabled = false
             signingConfig = signingConfigs.getByName("release")

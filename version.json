@@ -1,10 +1,1 @@
-{
-  "version_code": 2,
-  "version_name": "0.1.1",
-  "min_supported_version_code": 1,
-  "changelog": [
-    "Crash fix: targetSdk 28 se 36, minSdk 26, Jini launcher icon",
-    "HEY JINI Phase 1 core pillar structure: app, core-jini, jini-tools, jini-ipc modules, Hinglish default, release workflow"
-  ],
-  "is_critical": false
-}
+{"changelog":["Side-by-side test APK: debug applicationId ai.antigem.jinitest (AntiGem ko chhuye bina install), asli Jini icon PNG wiring","Crash fix: targetSdk 28 se 36, minSdk 26, Jini launcher icon","HEY JINI Phase 1 core pillar structure: app, core-jini, jini-tools, jini-ipc modules, Hinglish default, release workflow"],"is_critical":false,"min_supported_version_code":1,"version_code":3,"version_name":"0.1.2"}

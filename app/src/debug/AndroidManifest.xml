@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Sirf debug/test variant: naam alag taaki phone par AntiGem aur
+     HEY JINI Test side-by-side saaf pehchane jayein. -->
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+    <application android:label="HEY JINI Test" />
+</manifest>
