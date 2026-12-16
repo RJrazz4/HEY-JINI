@@ -31,8 +31,8 @@ android {
 
     defaultConfig {
         applicationId = "ai.antigem"
-        minSdk = 24
-        targetSdk = 28
+        minSdk = 26
+        targetSdk = 36
         versionCode = versionCodeValue
         versionName = versionNameValue
     }
