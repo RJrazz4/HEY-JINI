@@ -106,3 +106,29 @@ sirf status dikhayega:
 4. Quota hisaab + 120-din wala home-bachao session (mahine me ek khud).
 Har phase build-verify ke saath; upstream AntiGem ko chhue bina overlay/patch
 route se, jaise baaki HEY JINI layer hai.
+
+## 6. Phase-1 sthiti (17 Dec 2026, autopilot)
+
+**Code taiyaar hai:** `jini-tools/cloud/jini-cloud.sh` (+ `README.md`,
+`tests/mock-test.sh`). Upstream nahi chhua, package `ai.antigem` waisa hi.
+
+- `check` — gcloud hai ya nahi (PATH + `~/google-cloud-sdk/bin`).
+- `install` — Termux me official SDK installer se (pkg package hai hi nahi;
+  `python curl openssh` pehle, installer file me utaarkar, phir
+  `--override-components`; aakhir me verify, na mile to saaf fail).
+  Pehle se hai to kuch nahi karta.
+- `login` — ek-baar `gcloud auth login --no-launch-browser`: link dikhega,
+  Hero approve karke code paste karega. **Yahi ek tap bacha hai.**
+- `status [--json] [--deep]` — sachha dot: green sirf token live verify par;
+  `NOT_INSTALLED`/`NO_LOGIN`/`TOKEN_DEAD` sab red + wajah. Token kabhi
+  print nahi hota. `--deep` session khol kar test karta hai (quota kat
+  sakta hai, isliye sirf mangne par).
+- `quota` / `quota-start` / `quota-stop` — hafta-hisaab ka aadhar:
+  ledger `~/.jini/cloud/quota.tsv`, rolling 7 din, 50 ghante seema,
+  40 par chetaavni, `last-session` 120-din bachao ke liye.
+- Verify: `bash -n` saaf + mock-gcloud test 10/10 pass (saare dot-haal,
+  token-leak check, quota hisaab, install idempotent). Shellcheck is VM
+  me uplabdh nahi tha — phone/CI par ek baar chalana bacha hai.
+- **Asli phone par abhi test nahi hua** — install + login Hero ke phone
+  par hi hoga; uske baad `status --deep` se session pakka hoga.
+  Tab tak dot phone par red hi dikhega, aur wahi sach hai.
