@@ -1,0 +1,15 @@
+{
+  "app_name": "HEY JINI",
+  "tagline": "Listen · Think · Act · Explore",
+  "greeting": "Hey! Main Jini hoon, bolo kya karna hai?",
+  "listening": "Sun raha hoon...",
+  "thinking": "Soch raha hoon...",
+  "working": "Kaam chal raha hai...",
+  "done": "Ho gaya!",
+  "approve": "Haan, kar do",
+  "cancel": "Ruko",
+  "settings": "Settings",
+  "language": "Bhasha",
+  "notebook": "Notebook",
+  "terminal": "Terminal"
+}

@@ -1,0 +1,15 @@
+{
+  "app_name": "HEY JINI",
+  "tagline": "Listen · Think · Act · Explore",
+  "greeting": "Hey! I'm Jini, what shall we do?",
+  "listening": "Listening...",
+  "thinking": "Thinking...",
+  "working": "Working on it...",
+  "done": "Done!",
+  "approve": "Yes, do it",
+  "cancel": "Stop",
+  "settings": "Settings",
+  "language": "Language",
+  "notebook": "Notebook",
+  "terminal": "Terminal"
+}
