@@ -36,7 +36,7 @@ jobs:
           repository: antigem/antigem
           ref: a8045999a45b31b46e1d0f0f75bc543b85cd102b
           path: upstream
-          fetch-depth: 0
+          fetch-depth: 1
 
       - name: Fetch Termux build submodules
         working-directory: upstream
@@ -76,6 +76,11 @@ jobs:
         working-directory: upstream
         run: |
           chmod +x gradlew scripts/build_all_apks.sh
+          # netcap engine APK ke andar bundle karo (-Pnetcap=bundle): release build
+          # warna engine download karta hai aur netcap/release.json me uska SHA-256
+          # pin maangta hai (checkNetcapPin), jo pinned upstream me hai hi nahi.
+          # Bundle = pinned source se bana engine APK ke saath, download par nirbhar nahi.
+          echo "netcap=bundle" >> gradle.properties
           ./scripts/build_all_apks.sh --release
           ls -lh output/
 
