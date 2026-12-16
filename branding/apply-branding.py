@@ -108,4 +108,105 @@ if not (upstream / "app/release.jks").exists():
 else:
     print("release.jks maujood hai — asal signing barkarar")
 
+# 5) HEY JINI sudhaar (Hero, 17 Dec 2026) — upstream par patch, overlay se lagta
+#    hai taaki update par ek jagah se dobara lage. Har patch assert ke saath:
+#    upstream badla to build yahin rukega, chup-chaap purana vyavhaar nahi jayega.
+def patch(rel, old, new, label):
+    p = upstream / rel
+    t = p.read_text(encoding="utf-8")
+    assert t.count(old) == 1, f"patch '{label}' ka anchor nahi mila ({t.count(old)}): {rel}"
+    p.write_text(t.replace(old, new), encoding="utf-8")
+    print(f"patch lag gaya: {label}")
+
+# 5a) Provider status sachha: green tick sirf OAuth signed-in (server-verified)
+#     par. API key saved hona connect hona NAHI hai (DeepSeek key green dikhi,
+#     chat me "invalid API key" aaya) — key par RED dot + saaf Hinglish haal.
+patch(
+    "app/src/main/java/ai/antigem/ui/opencode/OpenCodeProvidersPage.kt",
+    """                    Icon(if (active) Icons.Outlined.CheckCircle else Icons.AutoMirrored.Outlined.Login, null,
+                        tint = if (active) OpenCodeAccent else MaterialTheme.colorScheme.onSurface.copy(alpha = 0.4f), modifier = Modifier.size(16.dp))""",
+    """                    // HEY JINI: green sirf asal verified (OAuth signed-in) par; key saved = red dot
+                    val verified = active && (cred?.type ?: conn.method) == "oauth"
+                    if (verified) {
+                        Icon(Icons.Outlined.CheckCircle, null, tint = OpenCodeAccent, modifier = Modifier.size(16.dp))
+                    } else {
+                        Box(Modifier.size(16.dp), contentAlignment = Alignment.Center) {
+                            Box(Modifier.size(10.dp).clip(RoundedCornerShape(50)).background(Color(0xFFE5484D)))
+                        }
+                    }""",
+    "provider red/green status",
+)
+patch(
+    "app/src/main/java/ai/antigem/ui/opencode/OpenCodeProvidersPage.kt",
+    """                                if (active && integ.connections.size > 1) L.opencode.providers.inUse else null
+                            ).joinToString(" · "),""",
+    """                                if (active && integ.connections.size > 1) L.opencode.providers.inUse else null,
+                                if (active && (cred?.type ?: conn.method) == "oauth") "Connect ho gaya"
+                                else "Connect verify nahi hua — key check karo"
+                            ).joinToString(" · "),""",
+    "provider status Hinglish text",
+)
+
+# 5b) OpenCode picker me sirf asal available models: connected providers +
+#     OpenCode ke free models. Catalog ke baaki models (bina key wale) nahi.
+patch(
+    "app/src/main/java/ai/antigem/data/agent/opencode/OpenCodeChatBackend.kt",
+    """                    client.get("/integration").getOrNull().obj().a("data")?.let { list ->
+                        _connectedProviders.value = list.mapNotNull { it.obj() }
+                            .filter { it.a("connections").orEmpty().isNotEmpty() }
+                            .map { it.str("name") ?: it.str("id").orEmpty() }
+                    }""",
+    """                    client.get("/integration").getOrNull().obj().a("data")?.let { list ->
+                        val connected = list.mapNotNull { it.obj() }
+                            .filter { it.a("connections").orEmpty().isNotEmpty() }
+                        _connectedProviders.value = connected
+                            .map { it.str("name") ?: it.str("id").orEmpty() }
+                        // HEY JINI: picker sirf connected providers ke models dikhayega
+                        connectedProviderIds = connected.mapNotNull { it.str("id") }.toSet()
+                    }""",
+    "connected provider ids",
+)
+patch(
+    "app/src/main/java/ai/antigem/data/agent/opencode/OpenCodeChatBackend.kt",
+    "    val connectedProviders: StateFlow<List<String>> = _connectedProviders.asStateFlow()",
+    """    val connectedProviders: StateFlow<List<String>> = _connectedProviders.asStateFlow()
+    // HEY JINI: asal connected provider ids (picker filter ke liye)
+    @Volatile private var connectedProviderIds: Set<String> = emptySet()""",
+    "connectedProviderIds field",
+)
+patch(
+    "app/src/main/java/ai/antigem/data/agent/opencode/OpenCodeChatBackend.kt",
+    """        val all = _allModels.value
+        val list = all.filter { isModelVisible(it.id) }""",
+    """        val all = _allModels.value
+        // HEY JINI: jo available hai wahi dikhe — connected providers + OpenCode free.
+        // Integration list abhi na aayi ho (ids khaali) to filter nahi, warna picker khaali ho jayega.
+        val list = all.filter { isModelVisible(it.id) }
+            .filter { connectedProviderIds.isEmpty() || providerOf(it.id) in connectedProviderIds || providerOf(it.id) == "opencode" }""",
+    "picker sirf available models",
+)
+
+# 5c) Antigravity saare models: hub ke sort-list ke bahar wale models bhi lo
+#     (Carbon/Neon/Argon/Flash parivar sort me na ho to gayab ho jata tha),
+#     aur picker enabled-filter ke peeche models na chhupaye.
+patch(
+    "app/src/main/java/ai/antigem/data/remote/services/AgyModelService.kt",
+    """            val keysToProcess = if (sortedIds.isNotEmpty()) {
+                sortedIds
+            } else {""",
+    """            // HEY JINI: sort-list ke models pehle, phir hub ke baaki saare models bhi
+            val keysToProcess = if (sortedIds.isNotEmpty()) {
+                sortedIds + response.models.mapNotNull { (key, details) ->
+                    if (key !in sortedIds && !details.is_internal && !details.disabled && details.display_name.isNotBlank()) key else null
+                }
+            } else {""",
+    "antigravity saare models",
+)
+patch(
+    "app/src/main/java/ai/antigem/ui/chat/ChatScreen.kt",
+    "            availableModels = enabledModels,",
+    "            availableModels = availableModels, // HEY JINI: saare models dikhao, enabled-filter ke peeche nahi",
+    "picker saare antigravity models",
+)
+
 print("BRANDING OVERLAY DONE")
