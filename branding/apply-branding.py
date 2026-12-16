@@ -84,7 +84,11 @@ lang_strings = {
 for folder, entries in lang_strings.items():
     d = res / folder
     d.mkdir(parents=True, exist_ok=True)
-    body = "\n".join(f'    <string name="{k}">{v}</string>' for k, v in entries.items())
+    def esc(v):
+        # aapt: bina escape apostrophe ("I'm") values-*.xml compile tod deta hai
+        return (v.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;")
+                 .replace("'", "\\'").replace('"', '\\"'))
+    body = "\n".join(f'    <string name="{k}">{esc(v)}</string>' for k, v in entries.items())
     (d / "jini_strings.xml").write_text(
         f'<?xml version="1.0" encoding="utf-8"?>\n<resources>\n{body}\n</resources>\n',
         encoding="utf-8")
