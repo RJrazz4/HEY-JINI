@@ -4,6 +4,10 @@ name: Full Build (HEY JINI)
 # Skeleton nahi — Chat/IDE/Terminal/Browser/Notes/Files/Private Space/Teams,
 # Antigravity/Claude Code/OpenCode/Codex/DeepSeek agents, multi-model connect,
 # Termux — sab upstream base se aata hai. Package ai.antigem locked hai.
+# NOTE (16 Dec fix): Is build me koi Rust/Cargo step NAHI hai — upstream
+# antigem me Cargo.toml hai hi nahi, aur core-jini/jini-tools hamare Kotlin
+# skeleton modules hain. Purani .github wali file me "Build Rust cores" step
+# tha jo isiliye fail hua; woh file is docs wali se overwrite karni hai.
 on:
   workflow_dispatch:
   push:
