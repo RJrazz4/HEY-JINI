@@ -108,6 +108,27 @@ if not (upstream / "app/release.jks").exists():
 else:
     print("release.jks maujood hai — asal signing barkarar")
 
+# 4b) sharedUserId HATAO (17 Dec 14:52 install-fail jad, build #21 ke baad):
+#     Upstream manifest android:sharedUserId="${applicationId}" rakhta hai.
+#     Companion apps (ai.antigem.api Termux:API, ai.antigem.x11 Termux:X11)
+#     upstream ki asal key se signed hain; hamara APK CI debug key se banta
+#     hai. Shared user ek hi signing key maangta hai — phone par ek bhi
+#     upstream-signed companion (ya purana AntiGem) bacha ho to HEY JINI
+#     install hi nahi hota: "Something went wrong. App not installed"
+#     (INSTALL_FAILED_SHARED_USER_INCOMPATIBLE), chahe main app uninstall
+#     kar diya ho. Companion hamari key se kabhi share kar hi nahi sakte,
+#     isliye sharedUserId se hamein kuch milta bhi nahi tha — sirf install
+#     rukta tha. Debug build upstream khud tools:remove se yahi karta hai.
+#     Keemat saaf: X11/API companion ka shared-UID mode nahi chalega;
+#     built-in termux-api mode (default) aur baaki app waisa hi chalega.
+manifest = upstream / "app/src/main/AndroidManifest.xml"
+mt = manifest.read_text(encoding="utf-8")
+mt2, mn = re.subn(r'\s*android:sharedUserId="\$\{applicationId\}"', "", mt)
+assert mn == 1, f"sharedUserId anchor nahi mila ({mn})"
+assert "sharedUserId" not in mt2.split("-->", 1)[-1], "sharedUserId ab bhi manifest me hai"
+manifest.write_text(mt2, encoding="utf-8")
+print("sharedUserId hataya — companion apps install nahi rokengi")
+
 # 5) HEY JINI sudhaar (Hero, 17 Dec 2026) — upstream par patch, overlay se lagta
 #    hai taaki update par ek jagah se dobara lage. Har patch assert ke saath:
 #    upstream badla to build yahin rukega, chup-chaap purana vyavhaar nahi jayega.
@@ -487,10 +508,10 @@ t = vj.read_text(encoding="utf-8")
 t2 = t.replace('"version_code": 161,\n  "version_name": "2.0.8"',
                '"version_code": 169,\n  "version_name": "0.9.0"')
 t2 = t2.replace('"version_code": 168,\n    "version_name": "2.0.9-beta.7"',
-                '"version_code": 170,\n    "version_name": "1.0.0-beta.1"')
-assert '"version_name": "0.9.0"' in t2 and '"version_name": "1.0.0-beta.1"' in t2, "version anchor nahi mila"
+                '"version_code": 171,\n    "version_name": "1.0.0-beta.2"')
+assert '"version_name": "0.9.0"' in t2 and '"version_name": "1.0.0-beta.2"' in t2, "version anchor nahi mila"
 vj.write_text(t2, encoding="utf-8")
-print("version -> stable 0.9.0 (169), beta 1.0.0-beta.1 (170)")
+print("version -> stable 0.9.0 (169), beta 1.0.0-beta.2 (171)")
 
 # 8f) Hinglish asal me: language pack APK me + pehli baar default Hinglish.
 #     Pack aadha hai (aam shabd) — jo key nahi hai wahan English dikhega,

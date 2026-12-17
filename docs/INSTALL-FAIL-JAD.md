@@ -27,3 +27,18 @@
 4. Release page se seedha HEY-JINI-*.apk download karke lagao (zip wala
    purana download mat use karo).
 5. Uske baad ke update bina uninstall seedha lagenge.
+
+## Update 17 Dec 14:52 — build #21 bhi fail, asal fix
+- Build #21 (Release APK) bhi install nahi hua. Jad wahi sharedUserId:
+  companion apps upstream key ke hain, hamara APK debug key ka — ek bhi
+  companion bacha ho to install rukta hai, aur Settings me woh kis naam se
+  dikhte hain ye Hero ke liye pakadna mushkil hai.
+- Fix: overlay ab manifest se `android:sharedUserId` hata deta hai
+  (apply-branding.py hissa 4b), version 1.0.0-beta.2 (code 171).
+  Companion hamari key se share kar hi nahi sakte the, isliye kuch
+  kaam ka nahi gaya; X11/API companion shared-UID mode nahi chalega,
+  built-in termux-api mode default hai.
+- Ab phone par sirf purana HEY JINI/AntiGem (ai.antigem) uninstall
+  chahiye agar woh laga hai; companion bache hon to bhi naya APK
+  lagega. Dusra user/work profile me purana ai.antigem ho to wahan
+  se bhi hatao (package takraav wahan bhi hota hai).

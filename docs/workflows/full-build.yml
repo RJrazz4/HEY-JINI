@@ -119,6 +119,9 @@ jobs:
           echo "APK: $APK"
           BT="$ANDROID_HOME/build-tools/$(ls $ANDROID_HOME/build-tools | tail -1)"
           "$BT/aapt2" dump badging "$APK" | head -5
+          # sharedUserId wapas aaya to companion apps install rokengi — yahin FAIL
+          if "$BT/aapt2" dump xmltree "$APK" --file AndroidManifest.xml | grep -q "sharedUserId"; then echo "::error::APK me sharedUserId hai — install fail hoga"; exit 1; fi
+          echo "sharedUserId nahi hai — companion takraav nahi hoga"
           "$BT/apksigner" verify --verbose --print-certs "$APK"
           "$BT/zipalign" -c -P 16 -v 4 "$APK" | tail -3
           sha256sum "$APK" | tee "$APK.sha256"
