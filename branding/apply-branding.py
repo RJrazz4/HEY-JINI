@@ -454,17 +454,25 @@ print("Downloads folder + share link -> HEY JINI")
 
 # 8e) Version naam: upstream 2.0.9-beta.7 ki jagah HEY JINI ka apna naam
 #     (version_code waisa hi — update jaanch code se hoti hai, naam se nahi).
-#     Beta naam ka format upstream build jaanchta hai: X.Y.Z-beta.N hi chalega
-#     aur beta ka base stable se AAGE hona chahiye (17 Dec do build fail:
-#     beta "1.0.0" format reject, phir beta 1.0.0-beta.1 stable 1.0.0 se
-#     "newer" reject — upstream me bhi beta 2.0.9-beta.7 stable 2.0.8 se
-#     aage tha). Isliye beta 1.0.0-beta.1, stable 0.9.0.
+#     Upstream build ki teen jaanch (17 Dec teen build fail karke seekha,
+#     app/build.gradle.kts padh kar pakka kiya):
+#     1) beta naam format X.Y.Z-beta.N hi chalega ("1.0.0" reject).
+#     2) beta code stable se bada ho to beta ka base stable se aage ho
+#        (1.0.0-beta.1 vs stable 1.0.0 reject).
+#     3) jo version_code history me use ho chuka, uspar naya naam nahi
+#        (161 par 0.9.0 reject — woh 2.0.8 ka tha); naya naam = naya code,
+#        sabse bade (168) se upar.
+#     Isliye: stable 0.9.0 code 169, beta 1.0.0-beta.1 code 170.
+#     App me dikhega 1.0.0-beta.1 (beta hi banta hai, code bada hai).
 vj = upstream / "version.json"
 t = vj.read_text(encoding="utf-8")
-t2 = t.replace('"version_name": "2.0.9-beta.7"', '"version_name": "1.0.0-beta.1"').replace('"version_name": "2.0.8"', '"version_name": "0.9.0"')
-assert t2 != t, "version naam anchor nahi mila"
+t2 = t.replace('"version_code": 161,\n  "version_name": "2.0.8"',
+               '"version_code": 169,\n  "version_name": "0.9.0"')
+t2 = t2.replace('"version_code": 168,\n    "version_name": "2.0.9-beta.7"',
+                '"version_code": 170,\n    "version_name": "1.0.0-beta.1"')
+assert '"version_name": "0.9.0"' in t2 and '"version_name": "1.0.0-beta.1"' in t2, "version anchor nahi mila"
 vj.write_text(t2, encoding="utf-8")
-print("version naam -> beta 1.0.0-beta.1, stable 0.9.0")
+print("version -> stable 0.9.0 (169), beta 1.0.0-beta.1 (170)")
 
 # 8f) Hinglish asal me: language pack APK me + pehli baar default Hinglish.
 #     Pack aadha hai (aam shabd) — jo key nahi hai wahan English dikhega,
@@ -608,3 +616,95 @@ assert work_src.exists(), "jini-work.sh nahi mili"
 shutil.copy(work_src, upstream / "app/src/main/assets/jini/jini-work.sh")
 print("jini-work.sh APK assets me gaya")
 print("MODEL JAANCH + LINUX DESIGN DONE")
+
+# 10) Hybrid Engine (Hero order, 17 Dec 10:25 — dusri AI ke plan ka review
+#     ke baad ADOPT hissa, docs/HYBRID-ENGINE.md): Tier 4 safety gate code
+#     me (OTP kabhi nahi), Tier 1 offline router (sirf pakke pattern),
+#     Tier 2 action cache (text/resource-id + app version, replay par gate).
+hybrid_src = repo / "branding/jini-hybrid/JiniHybrid.kt"
+assert hybrid_src.exists(), "JiniHybrid.kt nahi mili"
+hybrid_dst = upstream / "app/src/main/java/ai/antigem/jini/hybrid"
+hybrid_dst.mkdir(parents=True, exist_ok=True)
+shutil.copy(hybrid_src, hybrid_dst / "JiniHybrid.kt")
+print("JiniHybrid.kt (gate+router+cache) app me gaya")
+
+# 10a) Tier 4 gate: har android tool call code me jaancha jayega — prompt
+#      par bharosa band. OTP NEVER, destructive/banking/call/SMS/payment
+#      ASK (bina jini_user_confirmed ke tool rukega).
+patch(
+    "app/src/main/java/ai/antigem/data/automation/AndroidAutomation.kt",
+    """    suspend fun call(context: Context, name: String, args: JSONObject): JSONObject {
+        notReadyMessage(context)?.let { return error(it) }""",
+    """    suspend fun call(context: Context, name: String, args: JSONObject): JSONObject {
+        // HEY JINI Tier 4 safety gate: OTP kabhi nahi, destructive/banking/
+        // call/SMS/payment bina user ki saaf haan ke code me hi rukega
+        ai.antigem.jini.hybrid.JiniGate.refusal(name, args)?.let { return error(it) }
+        // HEY JINI Tier 2: element ka text/resource-id pakdo (node id nahi —
+        // woh har call par badal jata hai), safal step cache me jayega
+        args.optString("element_id").takeIf { it.isNotBlank() }?.let { eid ->
+            elements[eid]?.let { node ->
+                args.put("jini_element_text", node.text?.toString() ?: node.contentDescription?.toString() ?: "")
+                args.put("jini_element_resource_id", node.viewIdResourceName ?: "")
+            }
+        }
+        notReadyMessage(context)?.let { return error(it) }""",
+    "Tier 4 safety gate android tools par",
+)
+patch(
+    "app/src/main/java/ai/antigem/data/automation/AndroidAutomation.kt",
+    """        }.getOrElse { error("$name failed: ${it.message ?: it.javaClass.simpleName}") }
+            .also { if (t.virtual) VScreenNotice.update(context, frontPackage(svc, t)) }""",
+    """        }.getOrElse { error("$name failed: ${it.message ?: it.javaClass.simpleName}") }
+            .also { result ->
+                if (t.virtual) VScreenNotice.update(context, frontPackage(svc, t))
+                // HEY JINI Tier 2: safal badlav-step seekho (text/resource-id
+                // + app version ke saath), agli baar bina LLM replay hoga
+                if (!result.optBoolean("isError")) {
+                    runCatching {
+                        ai.antigem.jini.hybrid.JiniActionCache.recordStep(
+                            context, name, args, frontPackage(svc, t) ?: "")
+                    }
+                }
+            }""",
+    "Tier 2 action cache recording",
+)
+# Model ko gate ka niyam saaf batao (code gate ke saath, uske badle nahi)
+patch(
+    "app/src/main/java/ai/antigem/data/automation/AndroidAutomation.kt",
+    '"If a tool says a permission, ADB, Shizuku or root is missing, tell the user exactly what to do and stop."',
+    '"HEY JINI SAFETY GATE is in code: OTP/verification-code and password/PIN typing are NEVER allowed. " +\n        "Uninstall/install/force-stop, banking/UPI apps, calls, SMS, payments and destructive shell commands are refused " +\n        "unless you first ask the user in chat and they clearly agree, then retry the same call with jini_user_confirmed=true. " +\n        "If a tool says a permission, ADB, Shizuku or root is missing, tell the user exactly what to do and stop."',
+    "gate niyam model instructions me",
+)
+
+# 10b) Tier 1 offline router chat ke darwaze par: pakka pattern mile to
+#      kaam bina LLM/token ke, na mile to purana chat rasta (Tier 3).
+#      Cache (Tier 2) pehle, phir router; safal route yaad ho jata hai.
+patch(
+    "app/src/main/java/ai/antigem/ui/chat/ChatViewModel.kt",
+    """    private fun sendNow(content: String, delivery: QueueDelivery? = null): Boolean {
+        if (preparingTeamDm()) {""",
+    """    private fun sendNow(content: String, delivery: QueueDelivery? = null): Boolean {
+        // HEY JINI Hybrid Tier 1+2: pakka offline pattern (app kholo, search,
+        // torch, volume, back/home) bina LLM/token ke chalega. Samajh na
+        // aaye to null — seedha purana chat rasta (Tier 3), guess kabhi nahi.
+        if (delivery == null && _attachments.value.isEmpty()) {
+            val appCtx = getApplication<Application>()
+            val route = ai.antigem.jini.hybrid.JiniActionCache.cachedRoute(appCtx, content)
+                ?: ai.antigem.jini.hybrid.JiniRouter.parse(content)
+            if (route != null) {
+                viewModelScope.launch {
+                    val msg = runCatching {
+                        ai.antigem.jini.hybrid.JiniRouter.execute(appCtx, route)
+                    }.getOrElse { "Offline kaam nahi hua: ${it.message}" }
+                    if (!msg.startsWith("HEY JINI SAFETY GATE")) {
+                        ai.antigem.jini.hybrid.JiniActionCache.recordRoute(appCtx, content, route)
+                    }
+                    ai.antigem.jini.hybrid.JiniRouter.toast(appCtx, msg)
+                }
+                return true
+            }
+        }
+        if (preparingTeamDm()) {""",
+    "Tier 1 offline router chat darwaze par",
+)
+print("HYBRID ENGINE DONE")
