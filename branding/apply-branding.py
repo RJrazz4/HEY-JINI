@@ -536,10 +536,10 @@ t = vj.read_text(encoding="utf-8")
 t2 = t.replace('"version_code": 161,\n  "version_name": "2.0.8"',
                '"version_code": 169,\n  "version_name": "0.9.0"')
 t2 = t2.replace('"version_code": 168,\n    "version_name": "2.0.9-beta.7"',
-                '"version_code": 173,\n    "version_name": "1.0.0-beta.4"')
-assert '"version_name": "0.9.0"' in t2 and '"version_name": "1.0.0-beta.4"' in t2, "version anchor nahi mila"
+                '"version_code": 174,\n    "version_name": "1.0.0-beta.5"')
+assert '"version_name": "0.9.0"' in t2 and '"version_name": "1.0.0-beta.5"' in t2, "version anchor nahi mila"
 vj.write_text(t2, encoding="utf-8")
-print("version -> stable 0.9.0 (169), beta 1.0.0-beta.4 (173)")
+print("version -> stable 0.9.0 (169), beta 1.0.0-beta.5 (174)")
 
 # 8f) Hinglish asal me: language pack APK me + pehli baar default Hinglish.
 #     Pack aadha hai (aam shabd) — jo key nahi hai wahan English dikhega,
@@ -891,3 +891,103 @@ patch("app/src/main/java/ai/antigem/data/jarvis/JarvisPhrases.kt",
       'private val trailing = setOf("please", "jarvis", "jini", "yaar", "na", "bro", "now")',
       "trailing jini")
 print("JARVIS -> JINI DONE")
+
+# 13) Poori branding audit (Hero, 17 Dec 19:07: "sirf voice wala nahi,
+#     aur kya-kya hai khud dekho, branding change karo") — overlay ke baad
+#     bache nishan jo audit me mile:
+#     - Gemmy pet/orb (purple gumdrop, screenshot wala) -> Jini cloud buddy
+#     - Donate "Buy a momo"/buymemomo pitch -> private repo
+#     - "AntiGem Space Manager" manifest label, widget "AntiGem" naam
+#     - kt string literals me ~295 AntiGem (MCP varnan, clipboard label,
+#       User-Agent, Downloads folder) -> HEY JINI
+#     - i18n me Santosh example, antigem_languages zikr, "Jini' app tools"
+#     Functional naam NAHI chhoote: mini-app SDK ka AntiGem.* API,
+#     .antigem paths, antigem/* store repos (plugin/pet/language/mini-app
+#     store khaali ho jayenge), rootfs/render download URL (SHA-pinned).
+
+# 13a) i18n values: Gemmy/momo/Santosh saaf
+def _jini_brand_value(v):
+    if isinstance(v, str):
+        v = v.replace("I'm Gemmy! 💜", "Main Jini hoon! ☁️")
+        v = re.sub(r"\bGemmy\b", "Jini", v)
+        v = v.replace("Gem buddy", "Cloud buddy")
+        v = v.replace("A gumdrop gem buddy with a star antenna",
+                      "Tumhara cloud buddy, sitaare wale antenna ke saath")
+        v = v.replace("e.g. Call me Santosh. Reply in Hinglish. I mostly work on the antigem project.",
+                      "e.g. Mujhe Hero bulao. Reply in Hinglish. Main HEY JINI par kaam karta hoon.")
+        v = v.replace("from the antigem_languages repository on GitHub",
+                      "GitHub language repository se")
+        v = v.replace("Jini' app tools (jarvis_mcp) are not connected",
+                      "Jini ke app tools abhi connected nahi hain")
+        v = v.replace("Tap to open the setup and add the Jini MCP server.",
+                      "Setup khol kar Jini tools jodo.")
+        return v
+    if isinstance(v, dict):
+        return {k: _jini_brand_value(x) for k, x in v.items()}
+    if isinstance(v, list):
+        return [_jini_brand_value(x) for x in v]
+    return v
+
+for rel in ("app/src/main/assets/i18n/en.json",
+            "app/src/main/assets/i18n/hinglish.json"):
+    p = upstream / rel
+    if not p.exists():
+        continue
+    data = _json.loads(p.read_text(encoding="utf-8"))
+    data = _jini_brand_value(data)
+    # Donate pitch: momo wala upstream joke band, private repo ki taraf
+    s = data.get("strings", {})
+    if "donate.ask.buyMomo" in s:
+        s["donate.ask.buyMomo"] = "☁️ HEY JINI ko support karo"
+    if "donate.page.buyMeAMomo" in s:
+        s["donate.page.buyMeAMomo"] = "HEY JINI — apna private repo"
+    if "donate.ask.legendText" in s:
+        s["donate.ask.legendText"] = "Ye tumhara apna private app hai — support seedha apne repo par jayega."
+    notes = data.get("notes", {})
+    for nk in list(notes):
+        if "momo" in nk.lower() or "buymemomo" in str(notes[nk]):
+            notes[nk] = "HEY JINI private repo support"
+    if "donate.ask.noPressureText" in s:
+        s["donate.ask.noPressureText"] = "Jab man kare, Settings → Donate me milega."
+    p.write_text(_json.dumps(data, ensure_ascii=False, indent=2) + "\n",
+                 encoding="utf-8")
+    print(f"Gemmy/momo branding saaf: {rel}")
+
+# 13b) Orb/pet ka rang: purple gumdrop -> safed-neela Jini cloud rang
+#      (default palette hi screenshot wala purple tha)
+patch("app/src/main/java/ai/antigem/ui/components/pet/PetGemmy.kt",
+      "else -> { body = listOf(Color(0xFFC9BCFF), Color(0xFF8F7DFF), Color(0xFF5B57E0)); limb = Color(0xFF5B52D6); ink = Color(0xFF2E2A6B); gem = Color(0xFFFFD45E) }",
+      "else -> { body = listOf(Color(0xFFFFFFFF), Color(0xFFBFE3FF), Color(0xFF5FB2F5)); limb = Color(0xFF2E7FD6); ink = Color(0xFF12365E); gem = Color(0xFFFFD45E) } // HEY JINI cloud rang",
+      "orb Jini cloud rang")
+
+# 13c) Manifest label + kt literals me bacha AntiGem -> HEY JINI
+_mf = upstream / "app/src/main/AndroidManifest.xml"
+_t = _mf.read_text(encoding="utf-8")
+assert 'android:label="AntiGem Space Manager"' in _t, "Space Manager label anchor nahi"
+_mf.write_text(_t.replace('android:label="AntiGem Space Manager"',
+                          'android:label="HEY JINI Space Manager"'), encoding="utf-8")
+print("Manifest Space Manager -> HEY JINI")
+
+_kt_brand = 0
+for p in (upstream / "app/src/main/java").rglob("*.kt"):
+    t = p.read_text(encoding="utf-8")
+    if "AntiGem" not in t:
+        continue
+    def _lit_brand(m):
+        s = m.group(0)
+        # SDK API naam (AntiGem.storage waghera) functional hai, nahi badlega
+        s = re.sub(r"\bAntiGem(?!\.)\b", "HEY JINI", s)
+        s = re.sub(r"\bGemmy\b", "Jini", s)
+        s = s.replace("AntiGemMiniApp", "HeyJiniMiniApp")
+        s = s.replace("Downloads/AntiGem", "Downloads/HEY JINI")
+        s = s.replace("Download/AntiGem", "Download/HEY JINI")
+        s = s.replace('"AntiGem/Network"', '"HEY JINI/Network"')
+        s = s.replace("/AntiGem/Network/", "/HEY JINI/Network/")
+        return s
+    t2 = re.sub(r'"""(?:.|\n)*?"""|"(?:[^"\\\n]|\\.)*"', _lit_brand, t)
+    if t2 != t:
+        p.write_text(t2, encoding="utf-8")
+        _kt_brand += 1
+print(f"AntiGem -> HEY JINI kt literals: {_kt_brand} files")
+assert _kt_brand > 30, "AntiGem kt badlav bahut kam — upstream badal gaya?"
+print("POORI BRANDING AUDIT FIX DONE")
