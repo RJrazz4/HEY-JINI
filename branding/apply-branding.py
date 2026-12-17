@@ -536,10 +536,10 @@ t = vj.read_text(encoding="utf-8")
 t2 = t.replace('"version_code": 161,\n  "version_name": "2.0.8"',
                '"version_code": 169,\n  "version_name": "0.9.0"')
 t2 = t2.replace('"version_code": 168,\n    "version_name": "2.0.9-beta.7"',
-                '"version_code": 178,\n    "version_name": "1.0.0-beta.9"')
-assert '"version_name": "0.9.0"' in t2 and '"version_name": "1.0.0-beta.9"' in t2, "version anchor nahi mila"
+                '"version_code": 179,\n    "version_name": "1.0.0-beta.10"')
+assert '"version_name": "0.9.0"' in t2 and '"version_name": "1.0.0-beta.10"' in t2, "version anchor nahi mila"
 vj.write_text(t2, encoding="utf-8")
-print("version -> stable 0.9.0 (169), beta 1.0.0-beta.9 (178)")
+print("version -> stable 0.9.0 (169), beta 1.0.0-beta.10 (179)")
 
 # 8f) Hinglish asal me: language pack APK me + pehli baar default Hinglish.
 #     Pack aadha hai (aam shabd) — jo key nahi hai wahan English dikhega,
@@ -1250,13 +1250,9 @@ patch("app/src/main/java/ai/antigem/ui/jarvis/JarvisSettingsScreen.kt",
                             // field me comma se alag karke daalo; rotation
                             // apne aap hoga, fail par free device awaaz.
                             JHint("ElevenLabs: 2-3 account ki API key upar comma se alag karke daalo — quota dekh kar account apne aap badlega. Key na ho ya saare fail hon to free device awaaz chalegi.")
-                            SearchableSetting(SettingsSection.JARVIS_VOICE, "ElevenLabs Voice ID (khaali = Adam)", keywords = "elevenlabs voice id adam") {
-                                JField("ElevenLabs Voice ID (khaali = Adam)", voice) { P.ttsVoice.set(it) }
-                            }
+                            JField("ElevenLabs Voice ID (khaali = Adam)", voice) { P.ttsVoice.set(it) }
                             val model by P.ttsModel.state.collectAsState()
-                            SearchableSetting(SettingsSection.JARVIS_VOICE, "ElevenLabs model (khaali = eleven_multilingual_v2)", keywords = "elevenlabs model multilingual flash") {
-                                JField("ElevenLabs model (khaali = eleven_multilingual_v2)", model) { P.ttsModel.set(it) }
-                            }
+                            JField("ElevenLabs model (khaali = eleven_multilingual_v2)", model) { P.ttsModel.set(it) }
                         } else if (engine == "google_cloud") {""",
       "elevenlabs settings fields")
 print("VOICE SETUP DONE")
