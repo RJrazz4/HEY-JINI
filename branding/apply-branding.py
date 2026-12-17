@@ -396,16 +396,34 @@ print("BRANDING OVERLAY DONE")
 #    jini-cloud.sh APK se bahar hona.
 import json as _json
 
-# 8a) Splash: wordmark khaali, prism animated icon ki jagah Jini foreground
+# 8a) Splash (CRASH FIX, Hero 17 Dec 12:23 "HEY JINI keeps stopping"):
+#     windowSplashScreenAnimatedIcon me PNG (ic_launcher_foreground) laga
+#     diya tha — Android splash icon VECTOR/AVD maangta hai, PNG par kuch
+#     phone ka system splash app ko khulte hi gira deta hai (kaali screen +
+#     keeps stopping). Ab asal vector badal (cloud) icon hai, wordmark bhi
+#     khaali vector nahi — usme asal path hai.
+(res / "drawable/splash_jini.xml").write_text(
+    '<?xml version="1.0" encoding="utf-8"?>\n<!-- HEY JINI splash badal (vector, PNG kabhi nahi) -->\n'
+    '<vector xmlns:android="http://schemas.android.com/apk/res/android" android:width="288dp" '
+    'android:height="288dp" android:viewportWidth="288" android:viewportHeight="288">\n'
+    '    <path android:fillColor="#FFFFFFFF" android:pathData="M72,216a48,48 0,1 1,12,-94.6A62,62 0,0 1,198 104a53,53 0,0 1,19 103.7L212,216Z" />\n'
+    '    <path android:fillColor="#FF1B2A4A" android:pathData="M112,150a10,10 0,1 0,0.1 0ZM176,150a10,10 0,1 0,0.1 0Z" />\n'
+    '</vector>\n', encoding="utf-8")
 (res / "drawable/splash_wordmark.xml").write_text(
-    '<?xml version="1.0" encoding="utf-8"?>\n<!-- HEY JINI: purana ANTIGEM wordmark hataya -->\n'
+    '<?xml version="1.0" encoding="utf-8"?>\n<!-- HEY JINI wordmark: badal nishan, purana ANTIGEM naam hataya -->\n'
     '<vector xmlns:android="http://schemas.android.com/apk/res/android" android:width="200dp" '
-    'android:height="80dp" android:viewportWidth="200" android:viewportHeight="80" />\n', encoding="utf-8")
+    'android:height="80dp" android:viewportWidth="200" android:viewportHeight="80">\n'
+    '    <path android:fillColor="#FF9AA0AB" android:pathData="M72,58a14,14 0,1 1,3.5 -27.6A18,18 0,0 1,111 26a15,15 0,0 1,5.5 29.6L118,58Z" />\n'
+    '</vector>\n', encoding="utf-8")
 themes = res / "values/themes.xml"
 t = themes.read_text(encoding="utf-8")
 assert "@drawable/splash_prism_animated" in t
-themes.write_text(t.replace("@drawable/splash_prism_animated", "@drawable/ic_launcher_foreground"), encoding="utf-8")
-print("splash -> Jini icon, ANTIGEM wordmark band")
+themes.write_text(t.replace("@drawable/splash_prism_animated", "@drawable/splash_jini"), encoding="utf-8")
+sb = res / "drawable/splash_background.xml"
+t = sb.read_text(encoding="utf-8")
+assert "@drawable/ic_launcher_foreground" in t
+sb.write_text(t.replace("@drawable/ic_launcher_foreground", "@drawable/splash_jini"), encoding="utf-8")
+print("splash -> Jini vector badal, ANTIGEM wordmark band")
 
 # 8b) Notification icon: prism ki jagah badal (cloud) glyph
 (res / "drawable/ic_notif_antigem.xml").write_text(
@@ -708,3 +726,45 @@ patch(
     "Tier 1 offline router chat darwaze par",
 )
 print("HYBRID ENGINE DONE")
+
+# 11) Crash hardening (Hero, 17 Dec 12:23 "keeps stopping"): naya patch
+#     kabhi app gira nahi sakta — startup/chat darwaze ke saare naye hisse
+#     runCatching me, fail ho to purana rasta (English / saare model / LLM).
+patch(
+    "app/src/main/java/ai/antigem/i18n/LanguageManager.kt",
+    """        val id = p.getString("id", "hinglish") ?: "hinglish" // HEY JINI: pehli baar Hinglish default
+        if (id != ENGLISH && !activate(id)) {""",
+    """        val id = p.getString("id", "hinglish") ?: "hinglish" // HEY JINI: pehli baar Hinglish default
+        // HEY JINI crash hardening: bhasha pack fail ho to English, app kabhi band nahi
+        if (id != ENGLISH && !runCatching { activate(id) }.getOrDefault(false)) {""",
+    "bhasha fail = English, crash nahi",
+)
+patch(
+    "app/src/main/java/ai/antigem/data/agent/agy/AgyChatBackend.kt",
+    "    private fun recomputeEnabledModels() {",
+    """    // HEY JINI crash hardening: jaanch fail ho to purani list barkarar, crash nahi
+    private fun recomputeEnabledModels() {
+        runCatching { jiniRecomputeEnabledModels() }
+    }
+
+    private fun jiniRecomputeEnabledModels() {""",
+    "model jaanch crash-hardening",
+)
+patch(
+    "app/src/main/java/ai/antigem/data/automation/AndroidAutomation.kt",
+    "        ai.antigem.jini.hybrid.JiniGate.refusal(name, args)?.let { return error(it) }",
+    "        runCatching { ai.antigem.jini.hybrid.JiniGate.refusal(name, args) }.getOrNull()?.let { return error(it) }",
+    "gate crash-hardening",
+)
+patch(
+    "app/src/main/java/ai/antigem/ui/chat/ChatViewModel.kt",
+    """            val route = ai.antigem.jini.hybrid.JiniActionCache.cachedRoute(appCtx, content)
+                ?: ai.antigem.jini.hybrid.JiniRouter.parse(content)""",
+    """            // HEY JINI crash hardening: router fail ho to seedha LLM, crash nahi
+            val route = runCatching {
+                ai.antigem.jini.hybrid.JiniActionCache.cachedRoute(appCtx, content)
+                    ?: ai.antigem.jini.hybrid.JiniRouter.parse(content)
+            }.getOrNull()""",
+    "router crash-hardening",
+)
+print("CRASH HARDENING DONE")
