@@ -536,10 +536,10 @@ t = vj.read_text(encoding="utf-8")
 t2 = t.replace('"version_code": 161,\n  "version_name": "2.0.8"',
                '"version_code": 169,\n  "version_name": "0.9.0"')
 t2 = t2.replace('"version_code": 168,\n    "version_name": "2.0.9-beta.7"',
-                '"version_code": 172,\n    "version_name": "1.0.0-beta.3"')
-assert '"version_name": "0.9.0"' in t2 and '"version_name": "1.0.0-beta.3"' in t2, "version anchor nahi mila"
+                '"version_code": 173,\n    "version_name": "1.0.0-beta.4"')
+assert '"version_name": "0.9.0"' in t2 and '"version_name": "1.0.0-beta.4"' in t2, "version anchor nahi mila"
 vj.write_text(t2, encoding="utf-8")
-print("version -> stable 0.9.0 (169), beta 1.0.0-beta.3 (172)")
+print("version -> stable 0.9.0 (169), beta 1.0.0-beta.4 (173)")
 
 # 8f) Hinglish asal me: language pack APK me + pehli baar default Hinglish.
 #     Pack aadha hai (aam shabd) — jo key nahi hai wahan English dikhega,
@@ -817,3 +817,77 @@ patch(
     "router crash-hardening",
 )
 print("CRASH HARDENING DONE")
+
+# 12) Jarvis -> Jini (Hero, 17 Dec 19:05: "Jarvis dikh raha hai, mera
+#     Jini kahan gaya?") — jad: overlay sirf AntiGem naam badalta tha,
+#     upstream ke voice assistant ka naam "Jarvis" har screen par bacha tha.
+#     Sirf DIKHNE wala naam badalta hai:
+#     - i18n json ke VALUES (keys nahi — key badli to string gayab)
+#     - .kt string literals ke andar Jarvis/JARVIS shabd (identifiers,
+#       prefs keys, jarvis_* tool naam, package paths NAHI chhoote)
+#     - AndroidManifest ka tile label
+#     Wake phrase: "jini" joda gaya, "jarvis" alias chhoda gaya taaki
+#     purani aadat bhi chale — dikhne wala naam har jagah Jini hai.
+import json as _json
+
+def _jini_value(v):
+    if isinstance(v, str):
+        v = re.sub(r"\bJARVIS\b", "JINI", v)
+        v = re.sub(r"\bJarvis\b", "Jini", v)
+        v = re.sub(r"\bjarvis\b", "jini", v)
+        return v
+    if isinstance(v, dict):
+        return {k: _jini_value(x) for k, x in v.items()}
+    if isinstance(v, list):
+        return [_jini_value(x) for x in v]
+    return v
+
+for rel in ("app/src/main/assets/i18n/en.json",
+            "app/src/main/assets/i18n/hinglish.json"):
+    p = upstream / rel
+    if not p.exists():
+        continue
+    data = _json.loads(p.read_text(encoding="utf-8"))
+    data2 = _jini_value(data)
+    p.write_text(_json.dumps(data2, ensure_ascii=False, indent=2) + "\n",
+                 encoding="utf-8")
+    print(f"Jarvis -> Jini i18n values: {rel}")
+
+_kt_changed = 0
+for p in (upstream / "app/src/main/java").rglob("*.kt"):
+    t = p.read_text(encoding="utf-8")
+    if "Jarvis" not in t and "JARVIS" not in t:
+        continue
+    def _lit(m):
+        s = m.group(0)
+        s = re.sub(r"\bJARVIS\b", "JINI", s)
+        s = re.sub(r"\bJarvis\b", "Jini", s)
+        return s
+    t2 = re.sub(r'"""(?:.|\n)*?"""|"(?:[^"\\\n]|\\.)*"', _lit, t)
+    if t2 != t:
+        p.write_text(t2, encoding="utf-8")
+        _kt_changed += 1
+print(f"Jarvis -> Jini kt string literals: {_kt_changed} files")
+assert _kt_changed > 20, "Jarvis kt badlav bahut kam — upstream badal gaya?"
+
+_mf = upstream / "app/src/main/AndroidManifest.xml"
+_t = _mf.read_text(encoding="utf-8")
+assert 'android:label="Jarvis"' in _t, "manifest Jarvis label anchor nahi"
+_mf.write_text(_t.replace('android:label="Jarvis"', 'android:label="Jini"'),
+               encoding="utf-8")
+print("Manifest tile label -> Jini")
+
+# Wake phrase me jini jodo (jarvis alias barkarar)
+patch("app/src/main/java/ai/antigem/data/jarvis/JarvisPhrases.kt",
+      'private val address = Regex("^(hey |ok |okay )?jarvis ")',
+      'private val address = Regex("^(hey |ok |okay )?(jarvis|jini) ") // HEY JINI: wake naam Jini',
+      "wake phrase jini")
+patch("app/src/main/java/ai/antigem/data/jarvis/JarvisPhrases.kt",
+      'private val politeEnd = Regex(" (please|jarvis|now)$")',
+      'private val politeEnd = Regex(" (please|jarvis|jini|now)$")',
+      "polite end jini")
+patch("app/src/main/java/ai/antigem/data/jarvis/JarvisPhrases.kt",
+      'private val trailing = setOf("please", "jarvis", "yaar", "na", "bro", "now")',
+      'private val trailing = setOf("please", "jarvis", "jini", "yaar", "na", "bro", "now")',
+      "trailing jini")
+print("JARVIS -> JINI DONE")
