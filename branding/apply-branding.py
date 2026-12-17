@@ -536,10 +536,10 @@ t = vj.read_text(encoding="utf-8")
 t2 = t.replace('"version_code": 161,\n  "version_name": "2.0.8"',
                '"version_code": 169,\n  "version_name": "0.9.0"')
 t2 = t2.replace('"version_code": 168,\n    "version_name": "2.0.9-beta.7"',
-                '"version_code": 177,\n    "version_name": "1.0.0-beta.8"')
-assert '"version_name": "0.9.0"' in t2 and '"version_name": "1.0.0-beta.8"' in t2, "version anchor nahi mila"
+                '"version_code": 178,\n    "version_name": "1.0.0-beta.9"')
+assert '"version_name": "0.9.0"' in t2 and '"version_name": "1.0.0-beta.9"' in t2, "version anchor nahi mila"
 vj.write_text(t2, encoding="utf-8")
-print("version -> stable 0.9.0 (169), beta 1.0.0-beta.8 (177)")
+print("version -> stable 0.9.0 (169), beta 1.0.0-beta.9 (178)")
 
 # 8f) Hinglish asal me: language pack APK me + pehli baar default Hinglish.
 #     Pack aadha hai (aam shabd) — jo key nahi hai wahan English dikhega,
@@ -1260,3 +1260,175 @@ patch("app/src/main/java/ai/antigem/ui/jarvis/JarvisSettingsScreen.kt",
                         } else if (engine == "google_cloud") {""",
       "elevenlabs settings fields")
 print("VOICE SETUP DONE")
+
+# 16) Natural voice tone (Hero, 17 Dec 19:57: "Hindi bolte rahata hai
+#     aur achanak se English word chale aata hai tab hichki jata hai aur
+#     thoda natural tone tum dena, speed ka bhi dhyaan rakhna.")
+#     Jad: (1) JarvisVoice.clean() sirf code/link/markdown hatata tha —
+#     $ % @ jaise symbol aur Hindi dhara me English shabd waise ke waise
+#     voice model tak jate the, wahi hichki/"sorry" wala pattern hai.
+#     (2) ElevenLabs branch speed setting (ttsRate) padhta hi nahi tha —
+#     baaki teeno engine padhte hain, ye nahi; speed hamesha 1.0 thi.
+#     (3) Ek tukda 2500 akshar tak ka tha — lamba text, dhara bhatakti
+#     hai; tukdon ke beech context bhi nahi jata tha.
+#     (4) Device awaaz ki bhasha khaali thi — Hinglish ko English
+#     dhwani me padhti thi.
+#     Ilaaj: JiniVoiceText saaf text (symbol shabd me, English shabd
+#     Hinglish/Devanagari dhwani me), online engine ke liye chhote
+#     vaakya-tukde + previous/next context, ElevenLabs speed + natural
+#     voice_settings (JiniVoice.kt), default speed 0.95, device bhasha
+#     hi-IN. Design: docs/VOICE-SETUP.md natural tone hissa.
+# 16a) Saaf text wala darwaza: har engine se pehle JiniVoiceText
+text_src = repo / "branding/jini-voice/JiniVoiceText.kt"
+assert text_src.exists(), "JiniVoiceText.kt nahi mili"
+shutil.copy(text_src, voice_dst / "JiniVoiceText.kt")
+print("JiniVoiceText.kt (natural tone saaf text) app me gaya")
+patch("app/src/main/java/ai/antigem/data/jarvis/JarvisVoice.kt",
+      """    private fun clean(text: String): String = text
+        .replace(Regex("```[\\\\s\\\\S]*?```"), " code omitted ")
+        .replace(Regex("[*_`#>]+"), "")
+        .replace(Regex("https?://\\\\S+"), " link ")
+        .replace(Regex("\\\\s+"), " ")
+        .trim()""",
+      """    // HEY JINI natural tone: symbol shabd me, English shabd Hinglish
+    // dhwani me — Hindi dhara me achanak English/symbol par awaaz
+    // hichkichati thi. Cleaner fail ho to purana saaf rasta, awaaz
+    // kabhi band nahi hogi.
+    private fun clean(text: String): String =
+        runCatching { ai.antigem.jini.voice.JiniVoiceText.clean(text) }
+            .getOrElse {
+                text.replace(Regex("```[\\\\s\\\\S]*?```"), " code chhod diya ")
+                    .replace(Regex("[*_`#>]+"), "")
+                    .replace(Regex("https?://\\\\S+"), " link ")
+                    .replace(Regex("\\\\s+"), " ")
+                    .trim()
+            }""",
+      "natural tone clean darwaza")
+# 16b) Chhote tukde + context: online engine 320 akshar ke vaakya-tukde,
+#      ElevenLabs ko pehle/agla tukda context me (dhara ek rahegi)
+patch("app/src/main/java/ai/antigem/data/jarvis/JarvisVoice.kt",
+      """    private suspend fun playOne(text: String) {
+        requestFocus()
+        for (chunk in chunks(text)) {
+            val engine = JarvisPreferences.ttsEngine.value
+            val ok = when (engine) {
+                "google_cloud", "openai" -> playOnline(engine, chunk)
+                // HEY JINI: ElevenLabs (2-3 account rotation); fail/key-na-ho
+                // par neeche free device awaaz chalegi, awaaz band nahi hogi
+                "elevenlabs" -> playElevenLabs(chunk)
+                else -> false
+            }
+            if (!ok) speakAndroid(chunk)
+        }
+    }""",
+      """    private suspend fun playOne(text: String) {
+        requestFocus()
+        val engine = JarvisPreferences.ttsEngine.value
+        // HEY JINI natural tone: online awaaz chhote vaakya-tukdon me
+        // (lamba text dhara bhatkata hai); device engine bada tukda
+        // le sakta hai, uske liye purani seema.
+        val pieces = chunks(text, if (engine == "android") CHUNK else 320)
+        for ((i, chunk) in pieces.withIndex()) {
+            val ok = when (engine) {
+                "google_cloud", "openai" -> playOnline(engine, chunk)
+                // HEY JINI: ElevenLabs (2-3 account rotation); fail/key-na-ho
+                // par neeche free device awaaz chalegi, awaaz band nahi hogi.
+                // Pehla/agla tukda context me jata hai taaki awaaz har
+                // tukde par nayi shuru na ho.
+                "elevenlabs" -> playElevenLabs(
+                    chunk, pieces.getOrNull(i - 1), pieces.getOrNull(i + 1),
+                )
+                else -> false
+            }
+            if (!ok) speakAndroid(chunk)
+        }
+    }""",
+      "chhote tukde + context")
+patch("app/src/main/java/ai/antigem/data/jarvis/JarvisVoice.kt",
+      """    private fun chunks(text: String): List<String> {
+        if (text.length <= CHUNK) return listOf(text)
+        val pieces = text.split(Regex("(?<=[.!?])\\\\s+")).flatMap { s ->
+            if (s.length <= CHUNK) listOf(s) else s.split(' ').fold(mutableListOf(StringBuilder())) { acc, w ->
+                if (acc.last().length + w.length + 1 > CHUNK && acc.last().isNotEmpty()) acc += StringBuilder()
+                acc.last().append(w.take(CHUNK)).append(' ')
+                acc
+            }.map { it.toString() }
+        }
+        val out = ArrayList<String>()
+        val sb = StringBuilder()
+        for (s in pieces) {
+            if (sb.length + s.length > CHUNK && sb.isNotEmpty()) { out += sb.toString().trim(); sb.clear() }
+            sb.append(s).append(' ')
+        }""",
+      """    private fun chunks(text: String, max: Int = CHUNK): List<String> {
+        if (text.length <= max) return listOf(text)
+        val pieces = text.split(Regex("(?<=[.!?।])\\\\s+")).flatMap { s ->
+            if (s.length <= max) listOf(s) else s.split(' ').fold(mutableListOf(StringBuilder())) { acc, w ->
+                if (acc.last().length + w.length + 1 > max && acc.last().isNotEmpty()) acc += StringBuilder()
+                acc.last().append(w.take(max)).append(' ')
+                acc
+            }.map { it.toString() }
+        }
+        val out = ArrayList<String>()
+        val sb = StringBuilder()
+        for (s in pieces) {
+            if (sb.length + s.length > max && sb.isNotEmpty()) { out += sb.toString().trim(); sb.clear() }
+            sb.append(s).append(' ')
+        }""",
+      "chunks max seema + Devanagari danda")
+# 16c) ElevenLabs speed: ttsRate ab wahan bhi jayega (pehle jata hi nahi tha)
+patch("app/src/main/java/ai/antigem/data/jarvis/JarvisVoice.kt",
+      """    private suspend fun playElevenLabs(text: String): Boolean {
+        return try {
+            val bytes = withContext(Dispatchers.IO) {
+                ai.antigem.jini.voice.JiniVoice.synthesize(
+                    app, text,
+                    JarvisPreferences.ttsApiKey.value,
+                    JarvisPreferences.ttsVoice.value,
+                    JarvisPreferences.ttsModel.value,
+                )
+            }""",
+      """    private suspend fun playElevenLabs(
+        text: String, previousText: String? = null, nextText: String? = null,
+    ): Boolean {
+        return try {
+            val bytes = withContext(Dispatchers.IO) {
+                ai.antigem.jini.voice.JiniVoice.synthesize(
+                    app, text,
+                    JarvisPreferences.ttsApiKey.value,
+                    JarvisPreferences.ttsVoice.value,
+                    JarvisPreferences.ttsModel.value,
+                    // HEY JINI: speed setting ab ElevenLabs tak bhi jati
+                    // hai (pehle sirf baaki engine padhte the)
+                    JarvisPreferences.ttsRate.value,
+                    previousText, nextText,
+                )
+            }""",
+      "elevenlabs speed + context")
+# 16d) Default speed thodi dheemi (natural), device bhasha Hindi
+patch("app/src/main/java/ai/antigem/data/jarvis/JarvisPreferences.kt",
+      'val ttsRate = pref("tts_rate", 1.0f)',
+      'val ttsRate = pref("tts_rate", 0.95f) // HEY JINI: thodi dheemi, natural speed',
+      "tts rate default 0.95")
+patch("app/src/main/java/ai/antigem/data/jarvis/JarvisPreferences.kt",
+      'val ttsLanguage = pref("tts_language", "")',
+      'val ttsLanguage = pref("tts_language", "hi-IN") // HEY JINI: Hinglish Hindi dhwani me',
+      "tts language default hi-IN")
+patch("app/src/main/java/ai/antigem/data/jarvis/JarvisVoice.kt",
+      'val lang = JarvisPreferences.ttsLanguage.value.ifBlank { "en-US" }',
+      'val lang = JarvisPreferences.ttsLanguage.value.ifBlank { "hi-IN" } // HEY JINI',
+      "google cloud bhasha hi-IN")
+patch("app/src/main/java/ai/antigem/data/jarvis/JarvisVoice.kt",
+      """            if (chosen != null) engine.voice = chosen
+            else if (lang.isNotBlank()) engine.language = Locale.forLanguageTag(lang)""",
+      """            if (chosen != null) engine.voice = chosen
+            // HEY JINI: bhasha khaali ho tab bhi Hindi — Hinglish ko
+            // English dhwani me padhna hi hichki ki ek jad tha
+            else engine.language = Locale.forLanguageTag(lang.ifBlank { "hi-IN" })""",
+      "device awaaz bhasha hi-IN")
+# 16e) Model ko bhi sikhao: bolne wala text Hinglish dhwani me likhe
+patch("app/src/main/java/ai/antigem/data/jarvis/JarvisMcp.kt",
+      '"Say something to the user out loud (in quiet mode it is shown instead). This is the only way the user hears you. One to three short sentences, " +\n                "no markdown, code or paths. Returns at once; later calls are spoken in order.",',
+      '"Say something to the user out loud (in quiet mode it is shown instead). This is the only way the user hears you. One to three short sentences, " +\n                "no markdown, code or paths. Speak in the user\'s language (Hindi/Hinglish): write English words the way they sound in Hinglish " +\n                "(apdet, daunlod, setings, akaunt), never symbols like dollar, percent or at-signs, and use commas for natural pauses. " +\n                "Returns at once; later calls are spoken in order.", // HEY JINI natural tone',
+      "jarvis_speak Hinglish nirdesh")
+print("NATURAL VOICE TONE DONE")

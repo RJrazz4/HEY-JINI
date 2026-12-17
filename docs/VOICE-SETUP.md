@@ -69,3 +69,51 @@
   pass hai. Asli ElevenLabs awaaz key daalne ke baad hi verify hogi.
 - ElevenLabs free account ke credits seemit hote hain — rotation
   unhe jodta hai, muft unlimited nahi karta.
+
+## Natural tone (Hero, 17 Dec 2026 19:57, beta.9)
+
+> "Hindi bolte rahata hai aur achanak se English word chale aata hai
+> tab hichki jata hai aur thoda natural tone tum dena, speed ka bhi
+> dhyaan rakhna."
+
+### Jad
+1. `JarvisVoice.clean()` sirf code/link/markdown hatata tha — `$ % @`
+   jaise symbol aur Hindi dhara me English shabd waise ke waise voice
+   model tak jate the. Model agla audio token predict karta hai;
+   symbol/English par confusion badhta hai, wahi hichki aur "sorry"
+   wala human pattern hai.
+2. ElevenLabs branch speed setting (`ttsRate`) padhta hi nahi tha —
+   baaki teeno engine padhte the, iski speed hamesha 1.0 thi.
+3. Ek tukda 2500 akshar tak ka tha, tukdon ke beech context nahi
+   jata tha — lambi dhara bhatakti thi.
+4. Device awaaz ki bhasha khaali thi, Hinglish English dhwani me
+   padhti thi.
+
+### Ilaaj (overlay section 16)
+- **Saaf text** (`branding/jini-voice/JiniVoiceText.kt`, har engine se
+  pehle): symbol shabd me (`$500` → 500 dolar, `50%` → 50 parsent,
+  `₹500` → 500 rupaye), English shabd Hinglish dhwani me (update →
+  apdet, download → daunlod, settings → setings, account → akaunt),
+  text Devanagari ho to wahi shabd Devanagari dhwani me (अपडेट,
+  डाउनलोड) taaki script bhi ek rahe. Short form akshar se (API → e
+  pee aai). Markdown/emoji/link/table saaf, colon/dash comma-pause,
+  aakhir me full stop.
+- **Chhote tukde + context:** online engine 320 akshar ke vaakya-
+  tukde; ElevenLabs ko pehle/agla tukda `previous_text`/`next_text`
+  me jata hai, awaaz har tukde par nayi shuru nahi hoti.
+- **Speed:** default 0.95 (thodi dheemi, natural) aur ab ElevenLabs
+  tak bhi jati hai (`voice_settings.speed`, 0.7–1.2 seema, sirf
+  v2/flash/turbo model par). Settings se badli speed sab engine par
+  lagegi.
+- **Tone:** stability 0.45, similarity 0.8, style 0.1 — saans aur
+  utar-chadhav natural, asthirta nahi.
+- **Device bhasha** default `hi-IN` — free awaaz bhi Hinglish Hindi
+  dhwani me padhegi.
+- Model ko bhi nirdesh mila: bolne wala text Hinglish dhwani me
+  likhe, symbol na likhe, comma pause rakhe.
+
+### Seema
+- Default speed/bhasha sirf naye setup par; pehle se stored setting
+  settings me ek baar dekh lena (speed 0.95 ke aas-paas rakho).
+- Asli awaaz ka test key daalne ke baad phone par hoga; yahan saaf
+  text ke udaharan aur overlay test pass hai, compile CI karega.

@@ -92,18 +92,40 @@ object JiniVoice {
 
     private class Fail(val code: Int, val body: String) : Exception("HTTP $code")
 
-    private fun synthesizeOnce(text: String, key: String, voiceId: String, model: String): ByteArray {
+    private fun synthesizeOnce(
+        text: String, key: String, voiceId: String, model: String,
+        speed: Float, previousText: String?, nextText: String?,
+    ): ByteArray {
         // Pehle achhi quality; free plan par format band ho to halka format
         // usi key se dobara — account badalna iski wajah nahi hai.
         for (format in listOf("mp3_44100_128", "mp3_22050_32")) {
             val body = JSONObject().apply {
                 put("text", text)
                 put("model_id", model)
+                // HEY JINI natural tone (Hero, 17 Dec 19:57): pehle/pichhle
+                // tukde ka context mile to awaaz har tukde par nayi shuru
+                // nahi hoti, ek hi dhara me behti hai — hichki kam hoti hai.
+                if (!previousText.isNullOrBlank()) {
+                    put("previous_text", previousText.takeLast(500))
+                }
+                if (!nextText.isNullOrBlank()) {
+                    put("next_text", nextText.take(500))
+                }
                 put("voice_settings", JSONObject().apply {
-                    put("stability", 0.5)
-                    put("similarity_boost", 0.75)
-                    put("style", 0.0)
+                    // Stability thodi kam = saans/utar-chadhav natural;
+                    // style halka sa, zyada style awaaz ko asthir karta hai.
+                    put("stability", 0.45)
+                    put("similarity_boost", 0.8)
+                    put("style", 0.1)
                     put("use_speaker_boost", true)
+                    // Speed sirf v2/flash/turbo model samajhte hain; purane
+                    // model par bhejna error de sakta hai, isliye shart ke saath.
+                    val m = model.lowercase()
+                    if ("v2" in m || "flash" in m || "turbo" in m ||
+                        "multilingual" in m
+                    ) {
+                        put("speed", speed.coerceIn(0.7f, 1.2f).toDouble())
+                    }
                 })
             }.toString()
             val req = Request.Builder()
@@ -131,7 +153,11 @@ object JiniVoice {
      * saare account fail hon to null — caller device TTS (free) chalayega.
      * Blocking network call hai, IO thread par chalao.
      */
-    fun synthesize(ctx: Context, text: String, keysRaw: String, voiceRaw: String, modelRaw: String): ByteArray? {
+    fun synthesize(
+        ctx: Context, text: String, keysRaw: String, voiceRaw: String,
+        modelRaw: String, speed: Float = 0.95f,
+        previousText: String? = null, nextText: String? = null,
+    ): ByteArray? {
         val keys = parseKeys(keysRaw)
         if (keys.isEmpty()) {
             lastStatus = "ElevenLabs key nahi hai — free device awaaz chal rahi hai"
@@ -150,7 +176,9 @@ object JiniVoice {
         for ((index, key) in ordered) {
             if (cooldownUntil(ctx, key) > now && ordered.size > 1) continue
             try {
-                val bytes = synthesizeOnce(text, key, voiceId, model)
+                val bytes = synthesizeOnce(
+                    text, key, voiceId, model, speed, previousText, nextText,
+                )
                 lastStatus = "ElevenLabs account ${index + 1} se awaaz aayi"
                 Log.i(TAG, lastStatus)
                 return bytes
