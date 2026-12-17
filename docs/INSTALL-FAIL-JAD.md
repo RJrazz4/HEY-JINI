@@ -1,0 +1,29 @@
+# Install fail jad — "Something went wrong. App not installed" (17 Dec 2026)
+
+## Pakki jaanch (khud APK khol kar)
+- Har purane APK ki signing key alag thi (cert SHA-256 sabke alag verify hue).
+  Android alag key wale APK ko purane par update nahi lagata.
+- Manifest me `android:sharedUserId="ai.antigem"` hai. Isi shared user wale
+  companion apps (Termux:API / Termux:X11 jaise) phone par alag key ke saath
+  bache hon to HEY JINI uninstall ke baad bhi naya install rukega
+  (INSTALL_FAILED_SHARED_USER_INCOMPATIBLE) — screen par wahi generic
+  "App not installed" dikhta hai.
+- Native libs arm64-v8a + armeabi-v7a, 16 KB aligned verify hue. Signing
+  v2 scheme maujood hai. Size 41 MB render bundle (9.7 MB) andar jaane se hai.
+
+## Fix jo lag gaya
+- Debug keystore Actions cache me bandha (hey-jini-debug-keystore-v1) —
+  aage ke saare build ek hi key, update seedha lagega.
+- CI verify: aapt2 badging + apksigner verify --verbose + zipalign 16 KB +
+  SHA-256 file. Key badli to expected-cert file se build FAIL.
+- APK ab GitHub Release par seedha .apk milega (zip unzip wala corrupt
+  download masla khatm), artifact bhi 30 din rahega.
+
+## Phone par exact kadam (ek baar)
+1. Settings > Apps me "HEY JINI", "AntiGem", "Termux:API", "Termux:X11" —
+   jo bhi mile sab uninstall karo (sharedUserId takraav yahi hai).
+2. Dusra user / work profile ho to wahan se bhi ai.antigem hatao.
+3. Storage me kam se kam 1 GB khaali rakho.
+4. Release page se seedha HEY-JINI-*.apk download karke lagao (zip wala
+   purana download mat use karo).
+5. Uske baad ke update bina uninstall seedha lagenge.
