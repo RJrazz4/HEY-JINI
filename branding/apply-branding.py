@@ -452,14 +452,17 @@ for rel in ("app/src/main/java/ai/antigem/ui/settings/PluginUi.kt",):
     p.write_text(t.replace('"AntiGem").apply { mkdirs() }', '"HEY JINI").apply { mkdirs() }'), encoding="utf-8")
 print("Downloads folder + share link -> HEY JINI")
 
-# 8e) Version naam: upstream 2.0.9-beta.7 ki jagah HEY JINI ka apna 1.0.0
-#     (version_code waisa hi — update jaanch code se hoti hai, naam se nahi)
+# 8e) Version naam: upstream 2.0.9-beta.7 ki jagah HEY JINI ka apna naam
+#     (version_code waisa hi — update jaanch code se hoti hai, naam se nahi).
+#     Beta naam ka format upstream build jaanchta hai: X.Y.Z-beta.N hi chalega
+#     (17 Dec build fail: beta me "1.0.0" reject hua) — isliye beta 1.0.0-beta.1,
+#     stable 1.0.0.
 vj = upstream / "version.json"
 t = vj.read_text(encoding="utf-8")
-t2 = t.replace('"version_name": "2.0.9-beta.7"', '"version_name": "1.0.0"').replace('"version_name": "2.0.8"', '"version_name": "1.0.0"')
+t2 = t.replace('"version_name": "2.0.9-beta.7"', '"version_name": "1.0.0-beta.1"').replace('"version_name": "2.0.8"', '"version_name": "1.0.0"')
 assert t2 != t, "version naam anchor nahi mila"
 vj.write_text(t2, encoding="utf-8")
-print("version naam -> 1.0.0")
+print("version naam -> beta 1.0.0-beta.1, stable 1.0.0")
 
 # 8f) Hinglish asal me: language pack APK me + pehli baar default Hinglish.
 #     Pack aadha hai (aam shabd) — jo key nahi hai wahan English dikhega,
