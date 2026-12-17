@@ -536,10 +536,10 @@ t = vj.read_text(encoding="utf-8")
 t2 = t.replace('"version_code": 161,\n  "version_name": "2.0.8"',
                '"version_code": 169,\n  "version_name": "0.9.0"')
 t2 = t2.replace('"version_code": 168,\n    "version_name": "2.0.9-beta.7"',
-                '"version_code": 174,\n    "version_name": "1.0.0-beta.5"')
-assert '"version_name": "0.9.0"' in t2 and '"version_name": "1.0.0-beta.5"' in t2, "version anchor nahi mila"
+                '"version_code": 176,\n    "version_name": "1.0.0-beta.7"')
+assert '"version_name": "0.9.0"' in t2 and '"version_name": "1.0.0-beta.7"' in t2, "version anchor nahi mila"
 vj.write_text(t2, encoding="utf-8")
-print("version -> stable 0.9.0 (169), beta 1.0.0-beta.5 (174)")
+print("version -> stable 0.9.0 (169), beta 1.0.0-beta.7 (176)")
 
 # 8f) Hinglish asal me: language pack APK me + pehli baar default Hinglish.
 #     Pack aadha hai (aam shabd) — jo key nahi hai wahan English dikhega,
@@ -991,3 +991,165 @@ for p in (upstream / "app/src/main/java").rglob("*.kt"):
 print(f"AntiGem -> HEY JINI kt literals: {_kt_brand} files")
 assert _kt_brand > 30, "AntiGem kt badlav bahut kam — upstream badal gaya?"
 print("POORI BRANDING AUDIT FIX DONE")
+
+# 13) Sabha Phase 1 — Ek Chat, Saare Coder (Hero, 17 Dec 19:17;
+#     docs/MASTER-PLAN-EK-CHAT-SABHA.md): @mention routing + shared
+#     ledger + handoff brief. Coder badle to poori history nahi, sirf
+#     budget-bandha brief jata hai — token tension ki jad yahi thi.
+sabha_src = repo / "branding/jini-sabha/JiniSabha.kt"
+assert sabha_src.exists(), "JiniSabha.kt nahi mili"
+sabha_dst = upstream / "app/src/main/java/ai/antigem/jini/sabha"
+sabha_dst.mkdir(parents=True, exist_ok=True)
+shutil.copy(sabha_src, sabha_dst / "JiniSabha.kt")
+print("JiniSabha.kt (mention+ledger+brief) app me gaya")
+
+patch(
+    "app/src/main/java/ai/antigem/ui/chat/ChatViewModel.kt",
+    """            val appCtx = getApplication<Application>()
+            // HEY JINI crash hardening: router fail ho to seedha LLM, crash nahi
+            val route = runCatching {""",
+    """            val appCtx = getApplication<Application>()
+            // HEY JINI Sabha Phase 1: @claude/@codex/@agy/@opencode <kaam>
+            // = woh coder, current chat ke chhote brief ke saath. Poori
+            // history kabhi nahi jati. Fail ho to purana rasta.
+            val sabha = runCatching {
+                ai.antigem.jini.sabha.JiniSabha.parseMention(content)
+            }.getOrNull()
+            if (sabha != null && sabha.all) {
+                ai.antigem.jini.sabha.JiniSabha.toast(appCtx,
+                    "@sab (saare coder ek saath) Phase 3 me aayega — abhi @claude, @codex, @agy ya @opencode likho")
+                return true
+            }
+            if (sabha?.target != null && sabha.target != currentConversation.value?.agent) {
+                val target = sabha.target
+                val fromAgent = currentConversation.value?.agent
+                val brief = runCatching {
+                    ai.antigem.jini.sabha.JiniSabha.handoffBrief(messages.value, fromAgent)
+                }.getOrDefault("")
+                val prompt = if (brief.isBlank()) sabha.task
+                    else brief + "\\n\\nAb ka kaam: " + sabha.task
+                val sent = runCatching {
+                    startNewChat(target)
+                    backendOf(target).sendMessage(prompt)
+                    true
+                }.getOrDefault(false)
+                if (sent) {
+                    ai.antigem.jini.sabha.JiniSabha.recordHandoff(
+                        appCtx, fromAgent, target, sabha.task, brief.length)
+                    ai.antigem.jini.sabha.JiniSabha.toast(appCtx,
+                        ai.antigem.jini.sabha.JiniSabha.displayName(target) +
+                        " ko brief gaya (~" +
+                        ai.antigem.jini.sabha.JiniSabha.approxTokens(brief) +
+                        " token), poori history nahi bheji. Jawab usi ki chat me dikhega.")
+                    return true
+                }
+            }
+            // HEY JINI crash hardening: router fail ho to seedha LLM, crash nahi
+            val route = runCatching {""",
+    "Sabha @mention routing chat darwaze par",
+)
+print("SABHA PHASE 1 DONE")
+
+# 14) Auto-switch (Hero, 17 Dec 19:21: "automatic switch hoga") —
+#     quota khatm/auth/rate/model/network/server fail par kaam apne aap
+#     dusre ready coder ko, handoff brief ke saath. Design + future
+#     features: docs/MASTER-PLAN-EK-CHAT-SABHA.md (Auto-switch hissa).
+#     14a) Har bheja kaam yaad rakho (agent + task + brief), taaki fail
+#          par wahi kaam dusre coder ko ja sake. Offline router ka kaam
+#          LLM tak gaya hi nahi, isliye pending saaf.
+patch(
+    "app/src/main/java/ai/antigem/ui/chat/ChatViewModel.kt",
+    """        if (preparingTeamDm()) {
+            delivery?.rejected()
+            return false
+        }""",
+    """        // HEY JINI auto-switch: bheja kaam yaad rakho, fail ho to dusra coder
+        if (delivery == null && content.isNotBlank()) {
+            runCatching {
+                val curAgent = currentConversation.value?.agent
+                if (curAgent != null) ai.antigem.jini.sabha.JiniSabha.rememberTask(
+                    curAgent, content,
+                    ai.antigem.jini.sabha.JiniSabha.handoffBrief(messages.value, curAgent))
+            }
+        }
+        if (preparingTeamDm()) {
+            delivery?.rejected()
+            return false
+        }""",
+    "auto-switch kaam yaad",
+)
+# 14b) @mention se gaya kaam bhi pending bane (target agent ke naam),
+#      taaki woh fail ho to wahi se auto-switch chale
+patch(
+    "app/src/main/java/ai/antigem/ui/chat/ChatViewModel.kt",
+    """                if (sent) {
+                    ai.antigem.jini.sabha.JiniSabha.recordHandoff(""",
+    """                if (sent) {
+                    ai.antigem.jini.sabha.JiniSabha.rememberTask(target, sabha.task, brief)
+                    ai.antigem.jini.sabha.JiniSabha.recordHandoff(""",
+    "auto-switch mention kaam yaad",
+)
+# 14c) Turn khatm par faisla: safal = cooldown saaf; fail (user ka stop
+#      nahi) + wajah pehchani gayi = agla ready coder, brief ke saath.
+#      Ek kaam par zyada se zyada 2 switch; koi ready na ho to sachha
+#      toast. Fail ho to purana vyavhaar, app kabhi nahi girega.
+patch(
+    "app/src/main/java/ai/antigem/ui/chat/ChatViewModel.kt",
+    """        store.onTurnEnded = { agent, id, failed, stopped ->
+            viewModelScope.launch { messageQueue.finished(agent, id, failed, stopped) }
+        }""",
+    """        store.onTurnEnded = { agent, id, failed, stopped ->
+            viewModelScope.launch {
+                messageQueue.finished(agent, id, failed, stopped)
+                runCatching {
+                    val sabha = ai.antigem.jini.sabha.JiniSabha
+                    val appCtx = getApplication<Application>()
+                    val pend = sabha.pendingTask()
+                    if (pend != null && pend.agent == agent &&
+                        System.currentTimeMillis() - pend.ts < 2 * 60 * 60 * 1000L) {
+                        if (!failed) {
+                            sabha.markSuccess(appCtx, agent)
+                            sabha.clearPending()
+                        } else if (!stopped) {
+                            val errText = listOfNotNull(
+                                backendOf(agent).conversationError.value,
+                                backendOf(agent).messages.value.lastOrNull()?.content?.take(2000),
+                            ).joinToString(" ")
+                            val kind = sabha.classifyFailure(errText)
+                            if (kind == null) {
+                                sabha.clearPending()
+                            } else {
+                                sabha.markFailed(appCtx, agent, kind)
+                                val next = if (pend.switches >= 2) null
+                                    else sabha.pickNext(appCtx, agent, enabledAgents.value, pend.tried + agent)
+                                if (next == null) {
+                                    sabha.toast(appCtx, sabha.displayName(agent) + " " + kind.label +
+                                        " — dusra ready coder nahi mila, kaam yahin ruka hai")
+                                    sabha.clearPending()
+                                } else {
+                                    val note = "[HEY JINI auto-switch: " + sabha.displayName(agent) +
+                                        " " + kind.label + " ki wajah se ruk gaya. Neeche brief hai. " +
+                                        "Pehle current haal/files jaanch lo — aadha kaam ho chuka ho sakta hai, " +
+                                        "destructive kadam dobara mat chalao.]"
+                                    val prompt = listOf(note, pend.brief, "Ab ka kaam: " + pend.task)
+                                        .filter { it.isNotBlank() }.joinToString("\\n\\n")
+                                    startNewChat(next)
+                                    backendOf(next).sendMessage(prompt)
+                                    sabha.rememberTask(next, pend.task, pend.brief,
+                                        pend.switches + 1, pend.tried + agent)
+                                    sabha.recordAutoSwitch(appCtx, agent, next, kind, pend.task, pend.brief.length)
+                                    sabha.toast(appCtx, sabha.displayName(agent) + " " + kind.label +
+                                        " — " + sabha.displayName(next) + " ko auto-switch ho gaya, brief gaya (~" +
+                                        sabha.approxTokens(pend.brief) + " token)")
+                                }
+                            }
+                        } else {
+                            sabha.clearPending()
+                        }
+                    }
+                }
+            }
+        }""",
+    "auto-switch turn-end faisla",
+)
+print("AUTO-SWITCH DONE")
