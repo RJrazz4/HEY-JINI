@@ -19,7 +19,7 @@ on:
       - ".github/workflows/full-build.yml"
 
 permissions:
-  contents: read
+  contents: write
 
 jobs:
   full-build:
@@ -117,7 +117,13 @@ jobs:
         run: |
           APK=$(ls output/*.apk | head -1)
           echo "APK: $APK"
-          "$ANDROID_HOME/build-tools/$(ls $ANDROID_HOME/build-tools | tail -1)/aapt2" dump badging "$APK" | head -5
+          BT="$ANDROID_HOME/build-tools/$(ls $ANDROID_HOME/build-tools | tail -1)"
+          "$BT/aapt2" dump badging "$APK" | head -5
+          "$BT/apksigner" verify --verbose --print-certs "$APK"
+          "$BT/zipalign" -c -P 16 -v 4 "$APK" | tail -3
+          sha256sum "$APK" | tee "$APK.sha256"
+          cp "$APK" "output/HEY-JINI-${GITHUB_SHA::7}.apk"
+          sha256sum "output/HEY-JINI-${GITHUB_SHA::7}.apk" > "output/HEY-JINI-${GITHUB_SHA::7}.apk.sha256"
           # Signing fingerprint: key badli to update nahi lagega — saaf dikhao,
           # expected file ho to badli key par yahin FAIL karo.
           CERT=$("$ANDROID_HOME/build-tools/$(ls $ANDROID_HOME/build-tools | tail -1)/apksigner" verify --print-certs "$APK" | grep -i "SHA-256 digest" | head -1 | awk '{print $NF}' | tr 'A-F' 'a-f')
@@ -137,5 +143,21 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: hey-jini-full-apk
-          path: upstream/output/*.apk
+          path: |
+            upstream/output/HEY-JINI-*.apk
+            upstream/output/HEY-JINI-*.apk.sha256
           if-no-files-found: error
+          retention-days: 30
+
+      # GitHub Release (free): phone par zip kholne ka jhanjhat khatm —
+      # seedha .apk download hoga, aadha/corrupt unzip wala masla nahi.
+      - name: Publish APK to GitHub Release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          TAG="build-${GITHUB_RUN_NUMBER}-${GITHUB_SHA::7}"
+          gh release create "$TAG" upstream/output/HEY-JINI-*.apk upstream/output/HEY-JINI-*.apk.sha256 \
+            --repo "$GITHUB_REPOSITORY" --title "HEY JINI $TAG" \
+            --notes "Package ai.antigem. Install fail ho to docs/INSTALL-FAIL-JAD.md dekho — purana ai.antigem aur uske companion apps (sharedUserId) pehle uninstall karo." \
+            || gh release upload "$TAG" upstream/output/HEY-JINI-*.apk upstream/output/HEY-JINI-*.apk.sha256 --repo "$GITHUB_REPOSITORY" --clobber
+          echo "Release: https://github.com/$GITHUB_REPOSITORY/releases/tag/$TAG" >> "$GITHUB_STEP_SUMMARY"
