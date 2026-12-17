@@ -163,6 +163,12 @@ patch(
                             .map { it.str("name") ?: it.str("id").orEmpty() }
                         // HEY JINI: picker sirf connected providers ke models dikhayega
                         connectedProviderIds = connected.mapNotNull { it.str("id") }.toSet()
+                        // HEY JINI (Hero, 17 Dec 09:30): jo model dikhega woh chalega.
+                        // OAuth signed-in = server-verified; sirf key saved wala
+                        // provider jaanch ke bina picker me NAHI aayega.
+                        oauthProviderIds = connected.filter { c ->
+                            c.a("connections").orEmpty().any { it.obj()?.str("method") == "oauth" || it.obj()?.str("type") == "oauth" }
+                        }.mapNotNull { it.str("id") }.toSet()
                         // HEY JINI: connection badla (nayi key/login) to purana fail saaf —
                         // model ko dobara mauka milega; wahi connection par fail wala chhupa rahega
                         val connIds = connected.flatMap { it.a("connections").orEmpty().mapNotNull { c -> c.obj()?.str("id") } }.toSet()
@@ -179,6 +185,7 @@ patch(
     """    val connectedProviders: StateFlow<List<String>> = _connectedProviders.asStateFlow()
     // HEY JINI: asal connected provider ids (picker filter ke liye)
     @Volatile private var connectedProviderIds: Set<String> = emptySet()
+    @Volatile private var oauthProviderIds: Set<String> = emptySet()
     @Volatile private var customProviderIds: Set<String> = emptySet()
     // HEY JINI (Hero, 17 Dec): jo model chal gaya wahi verified; jo fail hua
     // (aur kabhi chala nahi) woh picker se bahar. Haal device par yaad rehta hai.
@@ -228,14 +235,14 @@ patch(
     """        val all = _allModels.value
         val list = all.filter { isModelVisible(it.id) }""",
     """        val all = _allModels.value
-        // HEY JINI (Hero, 17 Dec): jo connect hai aur chalta hai wahi dikhe.
-        // Catalog ke baaki models (bina connect wale) picker me NAHI — pehle ids
-        // khaali hone par poora catalog dikh jata tha, wahi jad thi. Fail hue
-        // provider ke models bhi bahar. Har model par sachha haal likha hai.
+        // HEY JINI (Hero, 17 Dec 09:30, pakka niyam): jo model dikhega woh
+        // har case me chalega, nahi to nahi dikhega. Picker me sirf jaanch
+        // pass wale: OAuth signed-in (server-verified), OpenCode free, ya
+        // asal me chal chuka provider. Sirf key saved wala bina jaanch ke
+        // NAHI dikhega — "verify nahi hua" likh kar dikhana bhi band.
         val list = all.filter { isModelVisible(it.id) }
-            .filter { val p = providerOf(it.id); (p in connectedProviderIds || p in customProviderIds || p == "opencode") && p !in failedProviders }
-            .map { val p = providerOf(it.id)
-                it.copy(description = it.description + if (p in verifiedProviders) " · chal raha hai" else " · verify nahi hua") }""",
+            .filter { val p = providerOf(it.id); (p in oauthProviderIds || p in verifiedProviders || p == "opencode") && p !in failedProviders }
+            .map { it.copy(description = it.description + " · chal raha hai") }""",
     "picker sirf available models",
 )
 
@@ -475,3 +482,124 @@ assert cloud_src.exists(), "jini-cloud.sh nahi mili"
 shutil.copy(cloud_src, upstream / "app/src/main/assets/jini/jini-cloud.sh")
 print("jini-cloud.sh APK assets me gaya")
 print("KHUD-REVIEW AUDIT FIX DONE")
+
+# 9) Model jaanch pakki (Hero, 17 Dec 09:30: "jo model dikhega woh har
+#    case me chalega, nahi to nahi dikhega" — docs/MODEL-JAANCH.md).
+#    Antigravity jad: picker purani saved enabled-list se filter hota tha,
+#    hub ka naya (chalne wala) model us list me na hone se chhup jata tha;
+#    quota-khatm aur fail wala model available dikhta rehta tha.
+patch(
+    "app/src/main/java/ai/antigem/data/agent/agy/AgyChatBackend.kt",
+    """    private val _enabledModels = MutableStateFlow<List<AiModel>>(AiModel.DEFAULT_MODELS)
+    val enabledModels: StateFlow<List<AiModel>> = _enabledModels.asStateFlow()""",
+    """    private val _enabledModels = MutableStateFlow<List<AiModel>>(AiModel.DEFAULT_MODELS)
+    val enabledModels: StateFlow<List<AiModel>> = _enabledModels.asStateFlow()
+
+    // HEY JINI: model jaanch ki yaad — kaun se model pehle dekhe (naya hub
+    // model band nahi maana jayega) aur kaun sa run fail hua (1 ghanta bahar)
+    private val jiniModelPrefs = application.getSharedPreferences("jini_agy_models", android.content.Context.MODE_PRIVATE)
+    private fun jiniKnownIds(): Set<String> = jiniModelPrefs.getStringSet("known", emptySet()) ?: emptySet()
+    private fun jiniFailedUntil(): Map<String, Long> =
+        (jiniModelPrefs.getStringSet("failed", emptySet()) ?: emptySet()).mapNotNull {
+            val p = it.split("|"); if (p.size == 2) p[0] to (p[1].toLongOrNull() ?: 0L) else null
+        }.toMap()
+    private fun jiniMarkFailed(modelId: String) {
+        if (modelId.isBlank()) return
+        val until = System.currentTimeMillis() + 60 * 60 * 1000L
+        val kept = jiniFailedUntil().filterValues { it > System.currentTimeMillis() } + (modelId to until)
+        jiniModelPrefs.edit().putStringSet("failed", kept.map { "${it.key}|${it.value}" }.toSet()).apply()
+        recomputeEnabledModels()
+    }""",
+    "agy model jaanch yaad",
+)
+patch(
+    "app/src/main/java/ai/antigem/data/agent/agy/AgyChatBackend.kt",
+    """    private fun recomputeEnabledModels() {
+        val all = _availableModels.value
+        val enabledSet = _enabledModelIds.value
+        val filtered = if (enabledSet.isNullOrEmpty()) {
+            all
+        } else {
+            all.filter { it.id in enabledSet || it.key in enabledSet }
+        }
+        _enabledModels.value = if (filtered.isNotEmpty()) filtered else all""",
+    """    private fun recomputeEnabledModels() {
+        val all = _availableModels.value
+        val enabledSet = _enabledModelIds.value
+        // HEY JINI (Hero, 17 Dec 09:30): jo dikhega woh chalega.
+        // 1) Naya hub model (pehle kabhi na dekha) default dikhega — purani
+        //    saved list use chhupa nahi sakti; sirf Hero ka khud band kiya
+        //    (known + enabled-list se bahar) chhupega.
+        // 2) Quota khatm (5h ya weekly ~0%) = picker se bahar.
+        // 3) Run fail wala 1 ghanta bahar.
+        val known = jiniKnownIds()
+        val failedUntil = jiniFailedUntil()
+        val nowMs = System.currentTimeMillis()
+        val summary = _quotaSummary.value
+        val groups = if (summary != null) ai.antigem.domain.model.AgyQuotaGroups.groups(summary) else emptyList()
+        val overrides = ai.antigem.domain.model.ModelGroupPrefs.overrides(ai.antigem.domain.model.QuotaAgent.AGY).value
+        fun quotaKhatm(m: AiModel): Boolean {
+            if (groups.isEmpty()) return false
+            val g = ai.antigem.domain.model.AgyQuotaGroups.groupOf(m, groups, overrides) ?: return false
+            val five = g.fiveHour?.remaining
+            val week = g.tightestWeekly?.remaining
+            return (five != null && five * 100f < 0.05f) || (week != null && week * 100f < 0.05f)
+        }
+        val filtered = all.filter { m ->
+            val userEnabled = enabledSet.isNullOrEmpty() || m.id in enabledSet || m.key in enabledSet || m.id !in known
+            val failed = (failedUntil[m.id] ?: 0L) > nowMs || (failedUntil[m.key] ?: 0L) > nowMs
+            userEnabled && !failed && !quotaKhatm(m)
+        }
+        if (all.isNotEmpty()) {
+            jiniModelPrefs.edit().putStringSet("known", known + all.map { it.id }).apply()
+        }
+        // Khaali list par purana "sab dikhao" fallback BAND — na-chalne wala
+        // model available dikhana hi woh jhooth hai jo Hero ne roka hai.
+        _enabledModels.value = filtered""",
+    "agy picker jaanch (naya dikhe, quota/fail bahar)",
+)
+patch(
+    "app/src/main/java/ai/antigem/data/agent/agy/AgyChatBackend.kt",
+    """        // Only switch if user has an explicit filter AND current selection is not in the filtered enabled list
+        val currentSelected = _selectedModelId.value
+        if (!enabledSet.isNullOrEmpty() && currentSelected.isNotBlank()) {""",
+    """        // HEY JINI: chuna model jaanch me bahar ho gaya (quota/fail/band) to
+        // selection khud pehle chalne wale model par — mare model par atka nahi
+        val currentSelected = _selectedModelId.value
+        if (currentSelected.isNotBlank() && _enabledModels.value.isNotEmpty()) {""",
+    "agy selection chalne wale par",
+)
+patch(
+    "app/src/main/java/ai/antigem/data/agent/agy/AgyChatBackend.kt",
+    """    fun applyQuotaSummary(summary: ai.antigem.domain.model.QuotaSummaryResponse) {
+        _quotaSummary.value = summary
+        recomputeQuotas()
+    }""",
+    """    fun applyQuotaSummary(summary: ai.antigem.domain.model.QuotaSummaryResponse) {
+        _quotaSummary.value = summary
+        recomputeQuotas()
+        // HEY JINI: quota taaza aate hi picker bhi taaza — khatm wala bahar,
+        // reset wala wapas andar, bina app dobara khole
+        recomputeEnabledModels()
+    }""",
+    "quota aate hi picker taaza",
+)
+patch(
+    "app/src/main/java/ai/antigem/data/agent/agy/AgyChatBackend.kt",
+    """                                            val failed = msgs.lastOrNull()?.content?.contains("<!-- error:") == true
+                                            store.onTurnEnded(kind, conversationId, failed, false)""",
+    """                                            val failed = msgs.lastOrNull()?.content?.contains("<!-- error:") == true
+                                            // HEY JINI: run fail = woh model 1 ghanta picker se bahar
+                                            if (failed) jiniMarkFailed(_selectedModelId.value)
+                                            store.onTurnEnded(kind, conversationId, failed, false)""",
+    "agy run fail model bahar",
+)
+
+# 9b) Linux ke andar Strider bhi kaam kar paye (docs/LINUX-STRIDER.md):
+#     jini-work script APK assets me, jini-cloud ki tarah phone tak pahunche
+work_src = repo / "jini-tools/linux/jini-work.sh"
+assert work_src.exists(), "jini-work.sh nahi mili"
+(upstream / "app/src/main/assets/jini").mkdir(parents=True, exist_ok=True)
+shutil.copy(work_src, upstream / "app/src/main/assets/jini/jini-work.sh")
+print("jini-work.sh APK assets me gaya")
+print("MODEL JAANCH + LINUX DESIGN DONE")
