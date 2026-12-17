@@ -56,6 +56,23 @@ jobs:
       - name: Setup Gradle
         uses: gradle/actions/setup-gradle@v4
 
+      # STABLE SIGNING (17 Dec install-fail fix): secret keystore na ho to
+      # debug key se sign hota hai, par har CI runner naya debug.keystore
+      # banata tha — har APK ki signing key alag, isliye phone par laga purana
+      # HEY JINI update hi nahi hota tha ("App not installed"). Debug
+      # keystore ko Actions cache me rakho: pehla build banayega, baad ke
+      # saare build wahi key uthayenge, update seedha lagega.
+      # Seema: cache 7 din bina use ke ud sakta hai; tab cert badal jayega —
+      # neeche wala verify step fingerprint print karta hai, aur
+      # branding/expected-cert-sha256.txt ho to badli key par build FAIL
+      # hoga (chup-chaap un-updatable APK nahi jayega). Pakka ilaaj phir bhi
+      # RELEASE_KEYSTORE_BASE64 secret hi hai (docs/RELEASE.md).
+      - name: Restore stable debug keystore (cache)
+        uses: actions/cache@v4
+        with:
+          path: ~/.android/debug.keystore
+          key: hey-jini-debug-keystore-v1
+
       - name: Restore keystore from secret (ho to)
         env:
           RELEASE_KEYSTORE_BASE64: ${{ secrets.RELEASE_KEYSTORE_BASE64 }}
@@ -101,6 +118,20 @@ jobs:
           APK=$(ls output/*.apk | head -1)
           echo "APK: $APK"
           "$ANDROID_HOME/build-tools/$(ls $ANDROID_HOME/build-tools | tail -1)/aapt2" dump badging "$APK" | head -5
+          # Signing fingerprint: key badli to update nahi lagega — saaf dikhao,
+          # expected file ho to badli key par yahin FAIL karo.
+          CERT=$("$ANDROID_HOME/build-tools/$(ls $ANDROID_HOME/build-tools | tail -1)/apksigner" verify --print-certs "$APK" | grep -i "SHA-256 digest" | head -1 | awk '{print $NF}' | tr 'A-F' 'a-f')
+          echo "Signing cert SHA-256: $CERT"
+          if [ -f ../hey-jini/branding/expected-cert-sha256.txt ]; then
+            EXPECTED=$(tr -d '[:space:]' < ../hey-jini/branding/expected-cert-sha256.txt | tr 'A-F' 'a-f')
+            if [ "$CERT" != "$EXPECTED" ]; then
+              echo "::error::Signing key badal gayi (expected $EXPECTED, mila $CERT) — ye APK purane par update nahi lagega. Cache/keystore jaancho."
+              exit 1
+            fi
+            echo "Signing key expected se mili — update lagega."
+          else
+            echo "::warning::branding/expected-cert-sha256.txt nahi hai — upar wala fingerprint us file me daal do, phir key badalne par build khud rukega."
+          fi
 
       - name: Upload HEY JINI full APK
         uses: actions/upload-artifact@v4
