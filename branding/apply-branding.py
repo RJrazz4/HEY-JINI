@@ -129,6 +129,34 @@ assert "sharedUserId" not in mt2.split("-->", 1)[-1], "sharedUserId ab bhi manif
 manifest.write_text(mt2, encoding="utf-8")
 print("sharedUserId hataya — companion apps install nahi rokengi")
 
+# 4c) Package naam ai.heyjini (17 Dec 16:26, build #22 bhi fail):
+#     Phone par purana ai.antigem (upstream AntiGem ya purana HEY JINI,
+#     alag signing key) kahin bacha hai — dusra user/work profile samet —
+#     to usi package ka naya APK update-incompatible hokar rukta hai,
+#     chahe sharedUserId hata diya ho. Hero se baar-baar uninstall
+#     karwana band: HEY JINI ka apna package rakho, purane ke saath
+#     side-by-side lagega, kuch uninstall nahi karna padega.
+#     ai.heyjini bhi 10 akshar hai (com.termux/ai.antigem/ai.antidev
+#     jitna) — Termux packages ki byte-for-byte rewriting waisi hi
+#     chalegi; upstream ka debug variant ai.antidev isi saboot par
+#     side-by-side chalta hai, aur TermuxRelocation package naam
+#     runtime par context se leta hai (sirf lambai jaanchta hai).
+#     Namespace/class package ai.antigem hi rehta hai, sirf
+#     applicationId badalta hai; provider authority/permission
+#     ${applicationId} placeholder se khud badal jate hain.
+g = gradle.read_text(encoding="utf-8")
+g2, n = re.subn(r'applicationId = "ai\.antigem"', 'applicationId = "ai.heyjini"', g)
+assert n == 1, f"applicationId anchor nahi mila ({n})"
+gradle.write_text(g2, encoding="utf-8")
+print("package -> ai.heyjini (side-by-side, purana app uninstall nahi karna padega)")
+# Ek jagah PATH me purana package hardcode hai — naye package ka path do
+ltm = upstream / "app/src/main/java/ai/antigem/data/local/LocalTerminalManager.kt"
+lt = ltm.read_text(encoding="utf-8")
+assert lt.count("/data/data/ai.antigem/files/usr/bin") == 1, "terminal PATH anchor nahi mila"
+ltm.write_text(lt.replace("/data/data/ai.antigem/files/usr/bin",
+                          "/data/data/ai.heyjini/files/usr/bin"), encoding="utf-8")
+print("terminal PATH -> ai.heyjini")
+
 # 5) HEY JINI sudhaar (Hero, 17 Dec 2026) — upstream par patch, overlay se lagta
 #    hai taaki update par ek jagah se dobara lage. Har patch assert ke saath:
 #    upstream badla to build yahin rukega, chup-chaap purana vyavhaar nahi jayega.
@@ -508,10 +536,10 @@ t = vj.read_text(encoding="utf-8")
 t2 = t.replace('"version_code": 161,\n  "version_name": "2.0.8"',
                '"version_code": 169,\n  "version_name": "0.9.0"')
 t2 = t2.replace('"version_code": 168,\n    "version_name": "2.0.9-beta.7"',
-                '"version_code": 171,\n    "version_name": "1.0.0-beta.2"')
-assert '"version_name": "0.9.0"' in t2 and '"version_name": "1.0.0-beta.2"' in t2, "version anchor nahi mila"
+                '"version_code": 172,\n    "version_name": "1.0.0-beta.3"')
+assert '"version_name": "0.9.0"' in t2 and '"version_name": "1.0.0-beta.3"' in t2, "version anchor nahi mila"
 vj.write_text(t2, encoding="utf-8")
-print("version -> stable 0.9.0 (169), beta 1.0.0-beta.2 (171)")
+print("version -> stable 0.9.0 (169), beta 1.0.0-beta.3 (172)")
 
 # 8f) Hinglish asal me: language pack APK me + pehli baar default Hinglish.
 #     Pack aadha hai (aam shabd) — jo key nahi hai wahan English dikhega,

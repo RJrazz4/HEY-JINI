@@ -42,3 +42,17 @@
   chahiye agar woh laga hai; companion bache hon to bhi naya APK
   lagega. Dusra user/work profile me purana ai.antigem ho to wahan
   se bhi hatao (package takraav wahan bhi hota hai).
+
+## Update 17 Dec 16:26 — build #22 bhi fail, package badla
+- sharedUserId hatane ke baad bhi "App not installed" aaya. Bachi jad:
+  phone par purana ai.antigem (alag signing key) kahin bacha hai —
+  dusra user/work profile samet — aur usi package ka naya APK
+  update-incompatible hokar rukta hai. Hero se uninstall karwana
+  baar-baar fail hua, isliye rasta badla.
+- Fix: HEY JINI ka apna package **ai.heyjini** (10 akshar, com.termux
+  jitna — Termux rewriting waisi hi chalegi; upstream debug variant
+  ai.antidev isi par side-by-side chalta hai). Version 1.0.0-beta.3
+  (172). CI gate: package ai.heyjini na ho to build FAIL.
+- Ab kuch uninstall nahi karna: naya APK purane AntiGem/HEY JINI ke
+  saath alag app bankar lagega. API setup naye app me dobara hoga.
+  Aage ke update ai.heyjini par seedha lagenge (key cache me bandhi).

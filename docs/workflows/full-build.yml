@@ -119,6 +119,10 @@ jobs:
           echo "APK: $APK"
           BT="$ANDROID_HOME/build-tools/$(ls $ANDROID_HOME/build-tools | tail -1)"
           "$BT/aapt2" dump badging "$APK" | head -5
+          # Package ai.heyjini hi ho — ai.antigem wala APK phone par bache
+          # purane app (alag key) se takra kar install fail hota hai
+          if ! "$BT/aapt2" dump badging "$APK" | head -1 | grep -q "package: name='ai.heyjini'"; then echo "::error::APK package ai.heyjini nahi hai — install fail hoga"; exit 1; fi
+          echo "package ai.heyjini hai — purane app ke saath side-by-side lagega"
           # sharedUserId wapas aaya to companion apps install rokengi — yahin FAIL
           if "$BT/aapt2" dump xmltree "$APK" --file AndroidManifest.xml | grep -q "sharedUserId"; then echo "::error::APK me sharedUserId hai — install fail hoga"; exit 1; fi
           echo "sharedUserId nahi hai — companion takraav nahi hoga"
@@ -161,6 +165,6 @@ jobs:
           TAG="build-${GITHUB_RUN_NUMBER}-${GITHUB_SHA::7}"
           gh release create "$TAG" upstream/output/HEY-JINI-*.apk upstream/output/HEY-JINI-*.apk.sha256 \
             --repo "$GITHUB_REPOSITORY" --title "HEY JINI $TAG" \
-            --notes "Package ai.antigem. Install fail ho to docs/INSTALL-FAIL-JAD.md dekho — purana ai.antigem aur uske companion apps (sharedUserId) pehle uninstall karo." \
+            --notes "Package ai.heyjini — purana AntiGem/HEY JINI uninstall kiye bina side-by-side lagega. Install fail ho to docs/INSTALL-FAIL-JAD.md dekho." \
             || gh release upload "$TAG" upstream/output/HEY-JINI-*.apk upstream/output/HEY-JINI-*.apk.sha256 --repo "$GITHUB_REPOSITORY" --clobber
           echo "Release: https://github.com/$GITHUB_REPOSITORY/releases/tag/$TAG" >> "$GITHUB_STEP_SUMMARY"
