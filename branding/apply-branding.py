@@ -163,6 +163,13 @@ patch(
                             .map { it.str("name") ?: it.str("id").orEmpty() }
                         // HEY JINI: picker sirf connected providers ke models dikhayega
                         connectedProviderIds = connected.mapNotNull { it.str("id") }.toSet()
+                        // HEY JINI: connection badla (nayi key/login) to purana fail saaf —
+                        // model ko dobara mauka milega; wahi connection par fail wala chhupa rahega
+                        val connIds = connected.flatMap { it.a("connections").orEmpty().mapNotNull { c -> c.obj()?.str("id") } }.toSet()
+                        if (connIds != statusPrefs.getStringSet("conn_ids", emptySet())) {
+                            failedProviders.clear()
+                            statusPrefs.edit().putStringSet("conn_ids", connIds).putStringSet("failed", emptySet()).apply()
+                        }
                     }""",
     "connected provider ids",
 )
@@ -171,18 +178,64 @@ patch(
     "    val connectedProviders: StateFlow<List<String>> = _connectedProviders.asStateFlow()",
     """    val connectedProviders: StateFlow<List<String>> = _connectedProviders.asStateFlow()
     // HEY JINI: asal connected provider ids (picker filter ke liye)
-    @Volatile private var connectedProviderIds: Set<String> = emptySet()""",
+    @Volatile private var connectedProviderIds: Set<String> = emptySet()
+    @Volatile private var customProviderIds: Set<String> = emptySet()
+    // HEY JINI (Hero, 17 Dec): jo model chal gaya wahi verified; jo fail hua
+    // (aur kabhi chala nahi) woh picker se bahar. Haal device par yaad rehta hai.
+    private val statusPrefs = application.getSharedPreferences("jini_model_status", android.content.Context.MODE_PRIVATE)
+    private val verifiedProviders = (statusPrefs.getStringSet("verified", emptySet()) ?: emptySet()).toMutableSet()
+    private val failedProviders = (statusPrefs.getStringSet("failed", emptySet()) ?: emptySet()).toMutableSet()
+    private fun saveModelStatus() {
+        statusPrefs.edit().putStringSet("verified", verifiedProviders.toSet())
+            .putStringSet("failed", failedProviders.toSet()).apply()
+    }""",
     "connectedProviderIds field",
+)
+patch(
+    "app/src/main/java/ai/antigem/data/agent/opencode/OpenCodeChatBackend.kt",
+    """                    client.customProviders().getOrNull()?.let { list ->
+                        customProviderTimeouts = list.filter { it.timeout_sec > 0 }.associate { it.id to it.timeout_sec }
+                    }""",
+    """                    client.customProviders().getOrNull()?.let { list ->
+                        customProviderTimeouts = list.filter { it.timeout_sec > 0 }.associate { it.id to it.timeout_sec }
+                        // HEY JINI: khud jode custom provider bhi connected maane jayenge
+                        customProviderIds = list.map { it.id }.toSet()
+                    }""",
+    "custom provider ids",
+)
+# Chal gaya = verified, fail = picker se bahar (jab tak connection na badle)
+patch(
+    "app/src/main/java/ai/antigem/data/agent/opencode/OpenCodeChatBackend.kt",
+    """            "session.execution.succeeded", "session.execution.failed", "session.execution.interrupted", "session.idle" ->
+                sid?.let {
+                    store.onTurnEnded(kind, it, type == "session.execution.failed", type == "session.execution.interrupted")""",
+    """            "session.execution.succeeded", "session.execution.failed", "session.execution.interrupted", "session.idle" ->
+                sid?.let {
+                    // HEY JINI: asal chalna hi saboot hai — success par verified, fail par (kabhi
+                    // chala na ho to) picker se bahar, taaki na-chalne wala model available na dikhe
+                    activeTurns[it]?.modelId?.let { mid ->
+                        val p = providerOf(mid)
+                        when {
+                            type == "session.execution.succeeded" -> { verifiedProviders.add(p); failedProviders.remove(p); saveModelStatus(); publishModels() }
+                            type == "session.execution.failed" && p !in verifiedProviders -> { failedProviders.add(p); saveModelStatus(); publishModels() }
+                        }
+                    }
+                    store.onTurnEnded(kind, it, type == "session.execution.failed", type == "session.execution.interrupted")""",
+    "model verified/failed yaad",
 )
 patch(
     "app/src/main/java/ai/antigem/data/agent/opencode/OpenCodeChatBackend.kt",
     """        val all = _allModels.value
         val list = all.filter { isModelVisible(it.id) }""",
     """        val all = _allModels.value
-        // HEY JINI: jo available hai wahi dikhe — connected providers + OpenCode free.
-        // Integration list abhi na aayi ho (ids khaali) to filter nahi, warna picker khaali ho jayega.
+        // HEY JINI (Hero, 17 Dec): jo connect hai aur chalta hai wahi dikhe.
+        // Catalog ke baaki models (bina connect wale) picker me NAHI — pehle ids
+        // khaali hone par poora catalog dikh jata tha, wahi jad thi. Fail hue
+        // provider ke models bhi bahar. Har model par sachha haal likha hai.
         val list = all.filter { isModelVisible(it.id) }
-            .filter { connectedProviderIds.isEmpty() || providerOf(it.id) in connectedProviderIds || providerOf(it.id) == "opencode" }""",
+            .filter { val p = providerOf(it.id); (p in connectedProviderIds || p in customProviderIds || p == "opencode") && p !in failedProviders }
+            .map { val p = providerOf(it.id)
+                it.copy(description = it.description + if (p in verifiedProviders) " · chal raha hai" else " · verify nahi hua") }""",
     "picker sirf available models",
 )
 
@@ -202,12 +255,10 @@ patch(
             } else {""",
     "antigravity saare models",
 )
-patch(
-    "app/src/main/java/ai/antigem/ui/chat/ChatScreen.kt",
-    "            availableModels = enabledModels,",
-    "            availableModels = availableModels, // HEY JINI: saare models dikhao, enabled-filter ke peeche nahi",
-    "picker saare antigravity models",
-)
+# HEY JINI (Hero, 17 Dec): Antigravity picker enabledModels par hi rahega —
+# hub se aaye account ke saare models (disabled/internal upstream pehle hi
+# hata deta hai), par jo band kiya gaya woh available nahi dikhega. Pehle
+# yahan availableModels (sab kuch) kar diya gaya tha, woh ulta kar diya.
 
 # 6) HEY JINI pehchan + private (Hero, 17 Dec 2026): app ke andar har jagah
 #    HEY JINI naam, update sirf Hero ke private repo se, support/donate/about
