@@ -380,3 +380,98 @@ lem.write_text(t, encoding="utf-8")
 print("patch lag gaya: rootfs download UA -> HEY-JINI")
 
 print("BRANDING OVERLAY DONE")
+
+# 8) Khud-review audit (Hero, 17 Dec 09:26: "tum khud problem nahi dekh pa
+#    rahe ho") — Hero ke bataye ke aage jo mila, woh fix:
+#    splash ANTIGEM wordmark/prism, notification prism icon, AntiTerm label,
+#    Teams/onboarding me purana naam, Downloads/AntiGem folder, share link,
+#    version naam (2.0.9-beta.7 dikhta tha), Hinglish default na hona,
+#    jini-cloud.sh APK se bahar hona.
+import json as _json
+
+# 8a) Splash: wordmark khaali, prism animated icon ki jagah Jini foreground
+(res / "drawable/splash_wordmark.xml").write_text(
+    '<?xml version="1.0" encoding="utf-8"?>\n<!-- HEY JINI: purana ANTIGEM wordmark hataya -->\n'
+    '<vector xmlns:android="http://schemas.android.com/apk/res/android" android:width="200dp" '
+    'android:height="80dp" android:viewportWidth="200" android:viewportHeight="80" />\n', encoding="utf-8")
+themes = res / "values/themes.xml"
+t = themes.read_text(encoding="utf-8")
+assert "@drawable/splash_prism_animated" in t
+themes.write_text(t.replace("@drawable/splash_prism_animated", "@drawable/ic_launcher_foreground"), encoding="utf-8")
+print("splash -> Jini icon, ANTIGEM wordmark band")
+
+# 8b) Notification icon: prism ki jagah badal (cloud) glyph
+(res / "drawable/ic_notif_antigem.xml").write_text(
+    '<?xml version="1.0" encoding="utf-8"?>\n<!-- HEY JINI notification cloud glyph -->\n'
+    '<vector xmlns:android="http://schemas.android.com/apk/res/android" android:width="24dp" '
+    'android:height="24dp" android:viewportWidth="56" android:viewportHeight="56">\n'
+    '    <path android:fillColor="#FFFFFFFF" android:pathData="M14,44a10,10 0,1 1,2.5 -19.7A13,13 0,0 1,41 20a11,11 0,0 1,4 21.6L44,44Z" />\n'
+    '</vector>\n', encoding="utf-8")
+print("notification icon -> Jini badal")
+
+# 8c) Bache hue dikhne wale naam
+for rel, old, new, label in [
+    ("app/src/main/res/values/strings.xml", ">AntiTerm<", ">Jini Terminal<", "AntiTerm label"),
+    ("app/src/main/java/ai/antigem/ui/teams/TeamsHomeLists.kt", '"core" -> "AntiGem"', '"core" -> "HEY JINI"', "teams core naam"),
+    ("app/src/main/java/ai/antigem/ui/teams/TeamChatScreen.kt", '"core" -> "AntiGem"', '"core" -> "HEY JINI"', "team chat core naam"),
+    ("app/src/main/java/ai/antigem/ui/teams/MemberStrip.kt", '"core" -> "AntiGem"', '"core" -> "HEY JINI"', "member strip core naam"),
+    ("app/src/main/java/ai/antigem/ui/onboarding/TerminalLauncherOnboardingDialog.kt",
+     'contentDescription = "AntiGem",', 'contentDescription = "HEY JINI",', "onboarding naam"),
+    ("app/src/main/java/ai/antigem/ui/onboarding/TerminalLauncherOnboardingDialog.kt",
+     'text = "AntiGem",', 'text = "HEY JINI",', "onboarding text naam"),
+]:
+    patch(rel, old, new, label)
+sd = upstream / "app/src/main/java/ai/antigem/ui/settings/SettingsDialog.kt"
+t = sd.read_text(encoding="utf-8")
+if 'else -> "AntiGem"' in t:
+    sd.write_text(t.replace('else -> "AntiGem"', 'else -> "HEY JINI"'), encoding="utf-8")
+    print("patch lag gaya: settings fallback naam")
+
+# 8d) Downloads folder + share link + bache strings (en.json me \\nAntiGem
+#     wala rename regex se chhoot gaya tha; folder asal me bhi badla hai taaki
+#     string jhooth na bole — purani files purane folder me hi rahengi)
+en = upstream / "app/src/main/assets/i18n/en.json"
+t = en.read_text(encoding="utf-8")
+t = t.replace("Downloads/AntiGem", "Downloads/HEY JINI").replace("Download/AntiGem", "Download/HEY JINI")
+t = t.replace("AntiGem-Private-Space-Recovery-Key", "HEY-JINI-Private-Space-Recovery-Key")
+t = t.replace("(AntiGem-v", "(HEY-JINI-v")
+t = t.replace("\\n\\nAntiGem restarts", "\\n\\nHEY JINI restarts")
+t = t.replace(f"https://github.com/antigem/antigem", f"https://github.com/{PRIVATE_REPO}")
+en.write_text(t, encoding="utf-8")
+for rel in ("app/src/main/java/ai/antigem/ui/settings/PluginUi.kt",):
+    p = upstream / rel
+    t = p.read_text(encoding="utf-8")
+    assert '"AntiGem").apply { mkdirs() }' in t, f"Downloads folder anchor nahi: {rel}"
+    p.write_text(t.replace('"AntiGem").apply { mkdirs() }', '"HEY JINI").apply { mkdirs() }'), encoding="utf-8")
+print("Downloads folder + share link -> HEY JINI")
+
+# 8e) Version naam: upstream 2.0.9-beta.7 ki jagah HEY JINI ka apna 1.0.0
+#     (version_code waisa hi — update jaanch code se hoti hai, naam se nahi)
+vj = upstream / "version.json"
+t = vj.read_text(encoding="utf-8")
+t2 = t.replace('"version_name": "2.0.9-beta.7"', '"version_name": "1.0.0"').replace('"version_name": "2.0.8"', '"version_name": "1.0.0"')
+assert t2 != t, "version naam anchor nahi mila"
+vj.write_text(t2, encoding="utf-8")
+print("version naam -> 1.0.0")
+
+# 8f) Hinglish asal me: language pack APK me + pehli baar default Hinglish.
+#     Pack aadha hai (aam shabd) — jo key nahi hai wahan English dikhega,
+#     app ka apna niyam hai; jhootha poora-anuvaad daava nahi. Hero ne
+#     Settings se bhasha badli ho to wohi chalegi (pref maujood = chhuo mat).
+pack_src = repo / "branding/hinglish-pack.json"
+assert pack_src.exists(), "hinglish pack nahi mila"
+shutil.copy(pack_src, upstream / "app/src/main/assets/i18n/hinglish.json")
+patch("app/src/main/java/ai/antigem/i18n/LanguageManager.kt",
+      'val id = p.getString("id", ENGLISH) ?: ENGLISH',
+      'val id = p.getString("id", "hinglish") ?: "hinglish" // HEY JINI: pehli baar Hinglish default',
+      "Hinglish default")
+print("Hinglish pack + default lag gaya")
+
+# 8g) Cloud Shell script APK ke andar (assets/jini/) — pehle sirf repo me thi,
+#     phone par pahunchti hi nahi thi
+cloud_src = repo / "jini-tools/cloud/jini-cloud.sh"
+assert cloud_src.exists(), "jini-cloud.sh nahi mili"
+(upstream / "app/src/main/assets/jini").mkdir(parents=True, exist_ok=True)
+shutil.copy(cloud_src, upstream / "app/src/main/assets/jini/jini-cloud.sh")
+print("jini-cloud.sh APK assets me gaya")
+print("KHUD-REVIEW AUDIT FIX DONE")
