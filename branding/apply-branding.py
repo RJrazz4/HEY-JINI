@@ -536,10 +536,10 @@ t = vj.read_text(encoding="utf-8")
 t2 = t.replace('"version_code": 161,\n  "version_name": "2.0.8"',
                '"version_code": 169,\n  "version_name": "0.9.0"')
 t2 = t2.replace('"version_code": 168,\n    "version_name": "2.0.9-beta.7"',
-                '"version_code": 176,\n    "version_name": "1.0.0-beta.7"')
-assert '"version_name": "0.9.0"' in t2 and '"version_name": "1.0.0-beta.7"' in t2, "version anchor nahi mila"
+                '"version_code": 177,\n    "version_name": "1.0.0-beta.8"')
+assert '"version_name": "0.9.0"' in t2 and '"version_name": "1.0.0-beta.8"' in t2, "version anchor nahi mila"
 vj.write_text(t2, encoding="utf-8")
-print("version -> stable 0.9.0 (169), beta 1.0.0-beta.7 (176)")
+print("version -> stable 0.9.0 (169), beta 1.0.0-beta.8 (177)")
 
 # 8f) Hinglish asal me: language pack APK me + pehli baar default Hinglish.
 #     Pack aadha hai (aam shabd) — jo key nahi hai wahan English dikhega,
@@ -1153,3 +1153,110 @@ patch(
     "auto-switch turn-end faisla",
 )
 print("AUTO-SWITCH DONE")
+
+# 15) Voice setup (Hero, 17 Dec 19:40: "pehla setup voice Hey Jini wala
+#     ho, ElevenLabs API key se voice nikle, 2-3 account par setup ho,
+#     free TTS model bhi rahe. Har feature khud ready karo.")
+#     Jad: upstream me device TTS (free) + Google Cloud + OpenAI-compatible
+#     tha, ElevenLabs tha hi nahi; wake default "hey jarvis" bacha tha
+#     (kt literal rename sirf Jarvis capital pakadta hai); hotword default
+#     button tha. Design: docs/VOICE-SETUP.md.
+# 15a) Pehla setup: wake "Hey Jini" default, trigger phrase default,
+#      engine ElevenLabs default (key na ho to free device awaaz apne
+#      aap — awaaz kabhi band nahi). Purani stored setting nahi badlegi,
+#      default sirf naye/khaali setup par lagta hai.
+patch("app/src/main/java/ai/antigem/data/jarvis/JarvisPreferences.kt",
+      'val wakePhrase = pref("wake_phrase", "hey jarvis")',
+      'val wakePhrase = pref("wake_phrase", "hey jini, ok jini, hey jarvis") // HEY JINI: pehla wake naam Jini',
+      "wake phrase default hey jini")
+patch("app/src/main/java/ai/antigem/data/jarvis/JarvisPreferences.kt",
+      'val hotword = pref("hotword", "push")',
+      'val hotword = pref("hotword", "phrase") // HEY JINI: Hey Jini bolne se jaage (hands-free on ho tab)',
+      "hotword default phrase")
+patch("app/src/main/java/ai/antigem/data/jarvis/JarvisPreferences.kt",
+      'val ttsEngine = pref("tts_engine", "android")',
+      'val ttsEngine = pref("tts_engine", "elevenlabs") // HEY JINI: ElevenLabs pehle, free device awaaz fallback',
+      "tts engine default elevenlabs")
+patch("app/src/main/java/ai/antigem/data/jarvis/JarvisController.kt",
+      'ifEmpty { listOf("hey jarvis") }',
+      'ifEmpty { listOf("hey jini") } // HEY JINI',
+      "wake fallback hey jini")
+patch("app/src/main/java/ai/antigem/data/jarvis/JarvisController.kt",
+      '"jarvis" to listOf("jarvis", "jervis", "jarvas", "jarves", "jarvys", "javis", "jarviss", "jarvi")',
+      '"jarvis" to listOf("jarvis", "jervis", "jarvas", "jarves", "jarvys", "javis", "jarviss", "jarvi"),\n        "jini" to listOf("jini", "genie", "jeanie", "jenee", "jinni", "gini", "jinee") // HEY JINI: galat suna naam bhi jaage',
+      "jini wake aliases")
+# 15b) ElevenLabs engine (2-3 account rotation + quota jaanch + cooldown)
+voice_src = repo / "branding/jini-voice/JiniVoice.kt"
+assert voice_src.exists(), "JiniVoice.kt nahi mili"
+voice_dst = upstream / "app/src/main/java/ai/antigem/jini/voice"
+voice_dst.mkdir(parents=True, exist_ok=True)
+shutil.copy(voice_src, voice_dst / "JiniVoice.kt")
+print("JiniVoice.kt (ElevenLabs rotation) app me gaya")
+patch("app/src/main/java/ai/antigem/data/jarvis/JarvisVoice.kt",
+      """            val ok = when (engine) {
+                "google_cloud", "openai" -> playOnline(engine, chunk)
+                else -> false
+            }""",
+      """            val ok = when (engine) {
+                "google_cloud", "openai" -> playOnline(engine, chunk)
+                // HEY JINI: ElevenLabs (2-3 account rotation); fail/key-na-ho
+                // par neeche free device awaaz chalegi, awaaz band nahi hogi
+                "elevenlabs" -> playElevenLabs(chunk)
+                else -> false
+            }""",
+      "elevenlabs engine branch")
+patch("app/src/main/java/ai/antigem/data/jarvis/JarvisVoice.kt",
+      "    private fun googleCloud(text: String, key: String): ByteArray? {",
+      """    // HEY JINI: ElevenLabs — keys field me 2-3 account comma se alag;
+    // rotation/quota/cooldown JiniVoice me hai. Null = free device awaaz.
+    private suspend fun playElevenLabs(text: String): Boolean {
+        return try {
+            val bytes = withContext(Dispatchers.IO) {
+                ai.antigem.jini.voice.JiniVoice.synthesize(
+                    app, text,
+                    JarvisPreferences.ttsApiKey.value,
+                    JarvisPreferences.ttsVoice.value,
+                    JarvisPreferences.ttsModel.value,
+                )
+            }
+            if (bytes == null || bytes.isEmpty()) {
+                _lastError.value = ai.antigem.jini.voice.JiniVoice.lastStatus
+                false
+            } else {
+                _lastError.value = null
+                playBytes(bytes)
+                true
+            }
+        } catch (e: kotlinx.coroutines.CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            Log.w(TAG, "ElevenLabs voice failed: ${e.message}")
+            _lastError.value = "ElevenLabs fail (${e.message}); free device awaaz chali."
+            false
+        }
+    }
+
+    private fun googleCloud(text: String, key: String): ByteArray? {""",
+      "playElevenLabs function")
+# 15c) Settings UI: ElevenLabs chip + 2-3 key / voice ID / model field
+patch("app/src/main/java/ai/antigem/ui/jarvis/JarvisSettingsScreen.kt",
+      'JChips(listOf("android" to L.jarvis.settings.thisDevice, "google_cloud" to L.jarvis.settings.googleCloud, "openai" to "OpenAI-compatible"), engine) { P.ttsEngine.set(it) }',
+      'JChips(listOf("elevenlabs" to "ElevenLabs", "android" to L.jarvis.settings.thisDevice, "google_cloud" to L.jarvis.settings.googleCloud, "openai" to "OpenAI-compatible"), engine) { P.ttsEngine.set(it) } // HEY JINI: ElevenLabs pehle',
+      "elevenlabs settings chip")
+patch("app/src/main/java/ai/antigem/ui/jarvis/JarvisSettingsScreen.kt",
+      """                        if (engine == "google_cloud") {""",
+      """                        if (engine == "elevenlabs") {
+                            // HEY JINI: 2-3 account ki key upar wale API key
+                            // field me comma se alag karke daalo; rotation
+                            // apne aap hoga, fail par free device awaaz.
+                            JHint("ElevenLabs: 2-3 account ki API key upar comma se alag karke daalo — quota dekh kar account apne aap badlega. Key na ho ya saare fail hon to free device awaaz chalegi.")
+                            SearchableSetting(SettingsSection.JARVIS_VOICE, "ElevenLabs Voice ID (khaali = Adam)", keywords = "elevenlabs voice id adam") {
+                                JField("ElevenLabs Voice ID (khaali = Adam)", voice) { P.ttsVoice.set(it) }
+                            }
+                            val model by P.ttsModel.state.collectAsState()
+                            SearchableSetting(SettingsSection.JARVIS_VOICE, "ElevenLabs model (khaali = eleven_multilingual_v2)", keywords = "elevenlabs model multilingual flash") {
+                                JField("ElevenLabs model (khaali = eleven_multilingual_v2)", model) { P.ttsModel.set(it) }
+                            }
+                        } else if (engine == "google_cloud") {""",
+      "elevenlabs settings fields")
+print("VOICE SETUP DONE")
