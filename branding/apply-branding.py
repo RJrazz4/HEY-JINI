@@ -455,14 +455,16 @@ print("Downloads folder + share link -> HEY JINI")
 # 8e) Version naam: upstream 2.0.9-beta.7 ki jagah HEY JINI ka apna naam
 #     (version_code waisa hi — update jaanch code se hoti hai, naam se nahi).
 #     Beta naam ka format upstream build jaanchta hai: X.Y.Z-beta.N hi chalega
-#     (17 Dec build fail: beta me "1.0.0" reject hua) — isliye beta 1.0.0-beta.1,
-#     stable 1.0.0.
+#     aur beta ka base stable se AAGE hona chahiye (17 Dec do build fail:
+#     beta "1.0.0" format reject, phir beta 1.0.0-beta.1 stable 1.0.0 se
+#     "newer" reject — upstream me bhi beta 2.0.9-beta.7 stable 2.0.8 se
+#     aage tha). Isliye beta 1.0.0-beta.1, stable 0.9.0.
 vj = upstream / "version.json"
 t = vj.read_text(encoding="utf-8")
-t2 = t.replace('"version_name": "2.0.9-beta.7"', '"version_name": "1.0.0-beta.1"').replace('"version_name": "2.0.8"', '"version_name": "1.0.0"')
+t2 = t.replace('"version_name": "2.0.9-beta.7"', '"version_name": "1.0.0-beta.1"').replace('"version_name": "2.0.8"', '"version_name": "0.9.0"')
 assert t2 != t, "version naam anchor nahi mila"
 vj.write_text(t2, encoding="utf-8")
-print("version naam -> beta 1.0.0-beta.1, stable 1.0.0")
+print("version naam -> beta 1.0.0-beta.1, stable 0.9.0")
 
 # 8f) Hinglish asal me: language pack APK me + pehli baar default Hinglish.
 #     Pack aadha hai (aam shabd) — jo key nahi hai wahan English dikhega,
