@@ -1541,13 +1541,107 @@ patch("app/src/main/java/ai/antigem/ui/dsh/DshProvidersPage.kt",
 #     status): Argon live catalog me na ho to picker me bhi nahi hoga.
 print("model sync: hub model default visible (section 5c+9), Argon hardcode nahi")
 
-# 17e) Version beta.11 (180)
+# 18) Honest status ek hi sach (Hero screenshot 20 Dec 00:35): Anthropic
+#     red "verify nahi hua" par Models me 17 models on + Connect card par
+#     green tick — teen jagah teen sach. Jad: ModelsCard allModels (catalog)
+#     padhta tha, Connect tile integ.connected (key saved) par green tha.
+#     Niyam pakka: jo connect verified hoga wahi right nishan + model
+#     dikhaega; unverified/failed ke models kahin available nahi dikhenge.
+#     Verified = OAuth signed-in ya asal me chal chuka provider.
+patch("app/src/main/java/ai/antigem/data/agent/opencode/OpenCodeChatBackend.kt",
+      """    private fun saveModelStatus() {
+        statusPrefs.edit().putStringSet("verified", verifiedProviders.toSet())
+            .putStringSet("failed", failedProviders.toSet()).apply()
+    }""",
+      """    // HEY JINI (20 Dec): UI ke liye verified sach ek hi jagah se
+    private val _verifiedProviderIds = MutableStateFlow<Set<String>>(emptySet())
+    val verifiedProviderIds: StateFlow<Set<String>> = _verifiedProviderIds.asStateFlow()
+    private val _oauthProviderIdsFlow = MutableStateFlow<Set<String>>(emptySet())
+    val oauthProviderIdsFlow: StateFlow<Set<String>> = _oauthProviderIdsFlow.asStateFlow()
+    private fun publishVerified() {
+        _verifiedProviderIds.value = (verifiedProviders + oauthProviderIds + "opencode") - failedProviders
+        _oauthProviderIdsFlow.value = oauthProviderIds
+    }
+    private fun saveModelStatus() {
+        statusPrefs.edit().putStringSet("verified", verifiedProviders.toSet())
+            .putStringSet("failed", failedProviders.toSet()).apply()
+        publishVerified()
+    }""",
+      "verified flow UI ke liye")
+patch("app/src/main/java/ai/antigem/data/agent/opencode/OpenCodeChatBackend.kt",
+      """                        oauthProviderIds = connected.filter { c ->
+                            c.a("connections").orEmpty().any { it.obj()?.str("method") == "oauth" || it.obj()?.str("type") == "oauth" }
+                        }.mapNotNull { it.str("id") }.toSet()""",
+      """                        oauthProviderIds = connected.filter { c ->
+                            c.a("connections").orEmpty().any { it.obj()?.str("method") == "oauth" || it.obj()?.str("type") == "oauth" }
+                        }.mapNotNull { it.str("id") }.toSet()
+                        publishVerified()""",
+      "oauth verified publish")
+# ModelsCard: sirf verified providers ke models; unverified gayab
+patch("app/src/main/java/ai/antigem/ui/opencode/OpenCodeProvidersPage.kt",
+      """    val all by backend.allModels.collectAsState()
+    val hiddenModels by backend.hiddenModels.collectAsState()""",
+      """    val allRaw by backend.allModels.collectAsState()
+    // HEY JINI (20 Dec): jo connect verified nahi, uske models yahan bhi
+    // available nahi dikhenge — red dot wala provider 17 models on nahi bolega
+    val verifiedIds by backend.verifiedProviderIds.collectAsState()
+    val all = allRaw.filter { backend.providerOf(it.id) in verifiedIds }
+    val hiddenModels by backend.hiddenModels.collectAsState()""",
+      "models card sirf verified")
+# Connect tile green tick sirf verified par
+patch("app/src/main/java/ai/antigem/ui/opencode/OpenCodeProvidersPage.kt",
+      """                        ai.antigem.ui.settings.McpPresetTile(
+                            name = title, subtitle = hint, icon = Icons.AutoMirrored.Outlined.Login, accent = OpenCodeAccent,
+                            added = integ.connected, addedLabel = L.opencode.providers.connectedTapToAddAnother,""",
+      """                        // HEY JINI (20 Dec): green tick sirf verified connect par;
+                        // sirf key saved wala card green nahi hoga
+                        val verifiedIds by backend.verifiedProviderIds.collectAsState()
+                        ai.antigem.ui.settings.McpPresetTile(
+                            name = title, subtitle = hint, icon = Icons.AutoMirrored.Outlined.Login, accent = OpenCodeAccent,
+                            added = integ.id in verifiedIds, addedLabel = L.opencode.providers.connectedTapToAddAnother,""",
+      "connect tile green sirf verified")
+# All providers list: connected text sirf oauth/verified
+patch("app/src/main/java/ai/antigem/ui/opencode/OpenCodeProvidersPage.kt",
+      """                        if (integ.connected) Text(L.opencode.providers.connected, fontSize = 11.sp, color = OpenCodeAccent)""",
+      """                        // HEY JINI: key saved = connected nahi; oauth signed-in hi connected
+                        if (integ.connections.any { it.method == "oauth" }) Text(L.opencode.providers.connected, fontSize = 11.sp, color = OpenCodeAccent)
+                        else if (integ.connected) Text("verify nahi hua", fontSize = 11.sp, color = Color(0xFFE5484D))""",
+      "all list connected sachha")
+# Connect tez: pehla status check turant, phir 500ms poll (pehle 2s delay
+# ke baad pehla check hota tha; sheet band = attempt cancel, isliye
+# progress ke saath jaldi pakdo). OpenRouter PKCE exchange server-side
+# hota hai, hamari taraf deri sirf polling ki thi.
+patch("app/src/main/java/ai/antigem/ui/opencode/OpenCodeProvidersPage.kt",
+      """        while (attempt?.id == a.id) {
+            delay(2_000)
+            now = System.currentTimeMillis()""",
+      """        while (attempt?.id == a.id) {
+            // HEY JINI (20 Dec): pehla check turant, phir tez poll —
+            // connect ho jaye to user ko ghante intezaar na lage
+            now = System.currentTimeMillis()""",
+      "oauth poll turant pehla check")
+patch("app/src/main/java/ai/antigem/ui/opencode/OpenCodeProvidersPage.kt",
+      """            if (a.expiresAt != null && System.currentTimeMillis() > a.expiresAt) {
+                failed = L.opencode.providers.theSignInExpiredStartIt
+                attempt = null
+            }
+        }""",
+      """            if (a.expiresAt != null && System.currentTimeMillis() > a.expiresAt) {
+                failed = L.opencode.providers.theSignInExpiredStartIt
+                attempt = null
+            }
+            delay(500)
+        }""",
+      "oauth poll 500ms")
+print("HONEST STATUS EK SACH + FAST CONNECT DONE")
+
+# 17e) Version beta.12 (181)
 p = upstream / "version.json"
 if p.exists():
     t = p.read_text(encoding="utf-8")
     if '"version_code": 179' in t:
         t = t.replace('"version_code": 179,\n    "version_name": "1.0.0-beta.10"',
-                      '"version_code": 180,\n    "version_name": "1.0.0-beta.11"')
+                      '"version_code": 181,\n    "version_name": "1.0.0-beta.12"')
         p.write_text(t, encoding="utf-8")
-        print("version -> 1.0.0-beta.11 (180)")
+        print("version -> 1.0.0-beta.12 (181)")
 print("TIMELINE MCP + PROVIDERS + MODEL SYNC DONE")
