@@ -1428,3 +1428,126 @@ patch("app/src/main/java/ai/antigem/data/jarvis/JarvisMcp.kt",
       '"Say something to the user out loud (in quiet mode it is shown instead). This is the only way the user hears you. One to three short sentences, " +\n                "no markdown, code or paths. Speak in the user\'s language (Hindi/Hinglish): write English words the way they sound in Hinglish " +\n                "(apdet, daunlod, setings, akaunt), never symbols like dollar, percent or at-signs, and use commas for natural pauses. " +\n                "Returns at once; later calls are spoken in order.", // HEY JINI natural tone',
       "jarvis_speak Hinglish nirdesh")
 print("NATURAL VOICE TONE DONE")
+
+# 17) Timeline Studio MCP + Providers honest login + model sync
+#     (Hero, 19 Dec 2026: demo QA 6/6 ke baad 2 upgrades + bridge).
+#     17a) Native MCP endpoint /timeline (server naam timeline_studio_mcp),
+#     tools timeline_create_episode/render_episode/run_qa/list_episodes.
+tl_src = repo / "branding/jini-timeline/TimelineMcp.kt"
+assert tl_src.exists(), "TimelineMcp.kt nahi mili"
+tl_dst = upstream / "app/src/main/java/ai/antigem/jini/timeline"
+tl_dst.mkdir(parents=True, exist_ok=True)
+shutil.copy(tl_src, tl_dst / "TimelineMcp.kt")
+print("TimelineMcp.kt app me gaya")
+
+bridge_rel = "app/src/main/java/ai/antigem/data/remote/AndroidLocalBridgeServer.kt"
+patch(bridge_rel, '        PET("pet_mcp")\n    }',
+      '        PET("pet_mcp"),\n        TIMELINE("timeline_studio_mcp") // HEY JINI Timeline Studio\n    }',
+      "timeline endpoint enum")
+patch(bridge_rel, '        const val PET_MCP_NAME = "pet_mcp"',
+      '        const val PET_MCP_NAME = "pet_mcp"\n        const val TIMELINE_MCP_NAME = "timeline_studio_mcp" // HEY JINI',
+      "timeline mcp naam")
+patch(bridge_rel, '                    path == "/pet" -> handleMcpHttp(McpEndpoint.PET, method, body, out)',
+      '                    path == "/pet" -> handleMcpHttp(McpEndpoint.PET, method, body, out)\n                    path == "/timeline" -> handleMcpHttp(McpEndpoint.TIMELINE, method, body, out) // HEY JINI',
+      "timeline route")
+patch(bridge_rel, 'path == "/mini_app_developer" || path == "/network"',
+      'path == "/mini_app_developer" || path == "/timeline" || path == "/network"',
+      "timeline error-path")
+patch(bridge_rel, '        if (endpoint == McpEndpoint.PET) return ai.antigem.ui.components.pet.pack.PetMcp.tools()',
+      '        if (endpoint == McpEndpoint.PET) return ai.antigem.ui.components.pet.pack.PetMcp.tools()\n        if (endpoint == McpEndpoint.TIMELINE) return ai.antigem.jini.timeline.TimelineMcp.tools() // HEY JINI',
+      "timeline tools list")
+patch(bridge_rel, '        if (toolName.startsWith("pet_")) return ai.antigem.ui.components.pet.pack.PetMcp.call(appContext!!, toolName, args)',
+      '        if (toolName.startsWith("pet_")) return ai.antigem.ui.components.pet.pack.PetMcp.call(appContext!!, toolName, args)\n        if (toolName.startsWith("timeline_")) return ai.antigem.jini.timeline.TimelineMcp.call(appContext!!, toolName, args) // HEY JINI',
+      "timeline tool dispatch")
+patch("app/src/main/java/ai/antigem/data/remote/McpDeviceId.kt",
+      '"/mini_app_developer", "/network", "/notes", "/pet", "/team", "/terminal", "/theme"',
+      '"/mini_app_developer", "/network", "/notes", "/pet", "/team", "/terminal", "/theme", "/timeline" // HEY JINI',
+      "timeline device-id path")
+
+# 17b) Quick presets me "Timeline Studio" card — saare agent screens par.
+for rel, cls, sub, fn in [
+    ("app/src/main/java/ai/antigem/ui/claude/ClaudeSettingsScreen.kt",
+     "ClaudeMcpPreset", "L.claude.settings.voiceControlOfThisApp", "local"),
+    ("app/src/main/java/ai/antigem/ui/settings/SettingsDialog.kt",
+     "McpPreset", None, "localSpec"),
+    ("app/src/main/java/ai/antigem/ui/opencode/OpenCodeMcpPage.kt",
+     "OpenCodeMcpPreset", "L.opencode.mcp.voiceControlOfThisApp", "local"),
+    ("app/src/main/java/ai/antigem/ui/codex/CodexMcpPage.kt",
+     "CodexMcpPreset", "L.codex.mcp.voiceControlOfThisApp", "local"),
+    ("app/src/main/java/ai/antigem/ui/dsh/DshMcpPage.kt",
+     "DshMcpPreset", "L.codex.mcp.voiceControlOfThisApp", "local"),
+]:
+    p = upstream / rel
+    t = p.read_text(encoding="utf-8")
+    anchor = None
+    for line in t.splitlines():
+        if "JARVIS_MCP_NAME" in line and '"/jarvis"' in line and cls in line:
+            anchor = line
+            break
+    assert anchor, f"jarvis preset anchor nahi mila: {rel}"
+    indent = anchor[:len(anchor) - len(anchor.lstrip())]
+    card = (f'{indent}{cls}("Timeline Studio", "History Shorts episode banao, render karo, QA dekho", '
+            f'Icons.Outlined.Apps, GeminiBlue, {fn}(bridge.TIMELINE_MCP_NAME, "/timeline")), // HEY JINI')
+    assert t.count(anchor) == 1, f"jarvis anchor duplicate: {rel}"
+    p.write_text(t.replace(anchor, anchor + "\n" + card), encoding="utf-8")
+    print(f"Timeline Studio preset card: {rel}")
+
+# 17c) Providers honest tagging (Hero 19 Dec; verify 19 Dec official docs):
+#     OpenCode 341 list me badge sachha — OAuth+key = account·key,
+#     sirf key = key, sirf OAuth = account. DSH built-in card par bhi
+#     wahi badge; direct-login asal me OpenRouter/HF/OpenAI/Copilot par
+#     hai (OpenCode sheet se), baaki key + browser shortcut (key_url
+#     button pehle se hai). Subscription quota != API quota.
+patch("app/src/main/java/ai/antigem/ui/opencode/OpenCodeProvidersPage.kt",
+      """                                integ.signInMethods.joinToString(" · ") { m ->
+                                    when { m.isKey -> "key"; m.isExternal -> L.opencode.providers.serverLogin; else -> L.opencode.providers.signIn }
+                                }.let { s -> s.split(" · ").distinct().joinToString(" · ") },""",
+      """                                // HEY JINI honest badge: account login asal ho tabhi account likho
+                                run {
+                                    val hasOAuth = integ.signInMethods.any { it.isOAuth || it.isExternal }
+                                    val hasKey = integ.signInMethods.any { it.isKey }
+                                    when {
+                                        hasOAuth && hasKey -> "account · key"
+                                        hasOAuth -> "account"
+                                        else -> "key"
+                                    }
+                                },""",
+      "opencode honest badge")
+patch("app/src/main/java/ai/antigem/ui/dsh/DshProvidersPage.kt",
+      """                    Text(p.env, fontSize = 10.5.sp, fontFamily = FontFamily.Monospace, color = muted)""",
+      """                    // HEY JINI honest badge (19 Dec verify): direct account login
+                    // OpenCode sheet se OpenRouter/Hugging Face/OpenAI/Copilot par;
+                    // yahan DSH me key lagti hai, subscription quota API se alag hai.
+                    Text(p.env + if (p.id in setOf("openrouter", "huggingface", "openai")) " · account · key" else " · key",
+                        fontSize = 10.5.sp, fontFamily = FontFamily.Monospace, color = muted)""",
+      "dsh honest badge")
+patch("app/src/main/java/ai/antigem/ui/dsh/DshProvidersPage.kt",
+      """                Text(L.dsh.providers.keptOnTheServerAsEnv(env), fontSize = 11.sp, color = muted)""",
+      """                Text(L.dsh.providers.keptOnTheServerAsEnv(env), fontSize = 11.sp, color = muted)
+                // HEY JINI: dual-option sachhai — account login jahan asal hai
+                // wahan OpenCode providers se hoga; yahan key fallback hai.
+                Text(
+                    if (p.id in setOf("openrouter", "huggingface", "openai"))
+                        "Account se login: OpenCode providers me milega (account · key). Yahan API key fallback hai — subscription aur API quota alag hote hain."
+                    else "Is provider par direct account login nahi hai — API key hi rasta hai. Neeche browser se key la sakte ho.",
+                    fontSize = 11.sp, color = muted
+                )""",
+      "dsh dual-option note")
+
+# 17d) Model sync: section 9 wala jiniRecomputeEnabledModels pehle se
+#     naya hub model default dikhata hai (known-list ke bahar wala), aur
+#     5c sort-list ke bahar ke models bhi leta hai — Argon hub se aate hi
+#     dikhega. Naam hardcode karke jhootha model nahi banaya (honest
+#     status): Argon live catalog me na ho to picker me bhi nahi hoga.
+print("model sync: hub model default visible (section 5c+9), Argon hardcode nahi")
+
+# 17e) Version beta.11 (180)
+p = upstream / "version.json"
+if p.exists():
+    t = p.read_text(encoding="utf-8")
+    if '"version_code": 179' in t:
+        t = t.replace('"version_code": 179,\n    "version_name": "1.0.0-beta.10"',
+                      '"version_code": 180,\n    "version_name": "1.0.0-beta.11"')
+        p.write_text(t, encoding="utf-8")
+        print("version -> 1.0.0-beta.11 (180)")
+print("TIMELINE MCP + PROVIDERS + MODEL SYNC DONE")
