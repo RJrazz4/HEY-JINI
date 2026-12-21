@@ -65,7 +65,10 @@ object StriderBridge {
             if (Build.VERSION.SDK_INT >= 26) ctx.startForegroundService(i)
             else ctx.startService(i)
         }.onFailure { Log.w(TAG, "bridge service start fail", it) }
-        if (tailnetAddress() == null) wakeTailscale(ctx)
+        // Embedded tsnet pehle (alag VPN nahi); purana Tailscale rasta
+        // sirf backup jab tak tsnet login na ho jaye.
+        JiniTsnet.ensure(ctx)
+        if (tailnetAddress() == null && !JiniTsnet.status(ctx).startsWith("running:")) wakeTailscale(ctx)
         runCatching { ai.antigem.data.remote.AndroidLocalBridgeServer.instance.start(ctx) }
     }
 
@@ -77,7 +80,11 @@ object StriderBridge {
         val sp = ctx.getSharedPreferences("jarvis_prefs", Context.MODE_PRIVATE)
         val addr = tailnetAddress()
         val pin = sp.getString("strider_pinned_source", "") ?: ""
+        val ts = JiniTsnet.status(ctx)
         return when {
+            ts.startsWith("running:") && pin.isNotBlank() -> "Bridge chalu hai — Strider juda hai ($pin)"
+            ts.startsWith("running:") -> "Bridge chalu hai (${ts.removePrefix("running:")}) — Strider ke judne ka intezaar"
+            ts.startsWith("auth:") -> "Ek baar approve karo — auth page khulega"
             addr != null && pin.isNotBlank() -> "Bridge chalu hai — Strider juda hai ($pin)"
             addr != null -> "Bridge chalu hai — Strider ke judne ka intezaar"
             else -> "Bridge VPN jaga raha hai — Tailscale login ek baar lazmi hai"

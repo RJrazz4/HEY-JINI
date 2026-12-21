@@ -1893,3 +1893,73 @@ patch(bridge_rel,
             if (ctx == null || (!pairedStrider && !LocalServerAuth.matches(ctx, headers["x-device-id"]))) {""",
       "full access safety gate + audit log")
 print("BETA16 FULL ACCESS DONE")
+
+# 23) BETA.18 EMBEDDED TSNET (Hero order 22 Dec 2026: "app khud tailnet
+#     member, alag VPN nahi, full access" — ek bada kaam):
+#     - Go tsnet node gomobile AAR ban kar APK ke andar; HEY JINI khud
+#       "hey-jini" naam se tailnet member, userspace WireGuard, koi
+#       system VPN slot nahi, Tailscale app hi nahi lagega.
+#     - CI me Go pehle se hai; yahi overlay gomobile bind chalata hai
+#       (workflow file chhune ki zaroorat nahi). NDK runner par hota hai.
+#     - Proxy token + asal source header bhejta hai; bridge paired
+#       Strider wahi se pehchanta hai, pin allowlist barkarar.
+#     - Version beta.18 (187).
+import subprocess as _sp, os as _os
+_tsnet_dir = repo / "branding/jini-tsnet"
+_aar = repo / "branding/jinitsnet.aar"
+if not _aar.exists():
+    print("gomobile bind: jinitsnet.aar bana raha hoon...")
+    _env = dict(_os.environ)
+    _env["PATH"] = _env.get("PATH", "") + ":" + str(Path.home() / "go/bin")
+    _sp.run(["go", "install", "golang.org/x/mobile/cmd/gomobile@latest"],
+            check=True, env=_env)
+    _sp.run(["gomobile", "init"], check=True, env=_env)
+    _sp.run(["go", "mod", "tidy"], cwd=_tsnet_dir, check=True, env=_env)
+    _sp.run(["gomobile", "bind", "-target=android/arm64", "-androidapi", "26",
+             "-o", str(_aar), "."], cwd=_tsnet_dir, check=True, env=_env)
+    print("jinitsnet.aar ban gaya:", _aar.stat().st_size)
+_libs = upstream / "app/libs"
+_libs.mkdir(parents=True, exist_ok=True)
+shutil.copy(_aar, _libs / "jinitsnet.aar")
+_bg = upstream / "app/build.gradle.kts"
+_bt = _bg.read_text(encoding="utf-8")
+assert "jinitsnet" not in _bt
+_bg.write_text(_bt + '\n// HEY JINI embedded tsnet\ndependencies { implementation(files("libs/jinitsnet.aar")) }\n',
+               encoding="utf-8")
+print("jinitsnet.aar app/libs me + gradle dependency")
+
+_ts_src = repo / "branding/jini-bridge/JiniTsnet.kt"
+assert _ts_src.exists(), "JiniTsnet.kt nahi mili"
+shutil.copy(_ts_src, bridge_dst / "JiniTsnet.kt")
+print("JiniTsnet.kt app me gaya")
+
+# Proxy se aayi request: loopback + sahi token + source pin = paired.
+patch(bridge_rel,
+      "            val pairedStrider = ctx != null && path in setOf(\"/jarvis\", \"/android\", \"/terminal\", \"/browser\", \"/notes\", \"/api/health\") && isTailnetAddress(remoteAddr) && run {",
+      """            val tsnetSrc = headers["x-strider-source"] ?: ""
+            val viaTsnet = remoteAddr?.isLoopbackAddress == true && ctx != null &&
+                (headers["x-strider-tsnet-token"] ?: "").isNotBlank() &&
+                headers["x-strider-tsnet-token"] == ctx.getSharedPreferences("jarvis_prefs", Context.MODE_PRIVATE)
+                    .getString("strider_tsnet_token", "")
+            val effRemote = if (viaTsnet && tsnetSrc.isNotBlank())
+                runCatching { InetAddress.getByName(tsnetSrc) }.getOrNull() else remoteAddr
+            val pairedStrider = ctx != null && path in setOf("/jarvis", "/android", "/terminal", "/browser", "/notes", "/api/health") && isTailnetAddress(effRemote) && run {""",
+      "tsnet proxy paired pehchan")
+patch(bridge_rel,
+      '                    val src = remoteAddr?.hostAddress ?: ""',
+      '                    val src = effRemote?.hostAddress ?: ""',
+      "tsnet source pin")
+# Switch ON par auth page khule (ek baar approve)
+patch("app/src/main/java/ai/antigem/ui/jarvis/JarvisSettingsScreen.kt",
+      "                    ai.antigem.jini.bridge.StriderBridge.ensure(ctx)",
+      "                    ai.antigem.jini.bridge.StriderBridge.ensure(ctx)\n                    ai.antigem.jini.bridge.JiniTsnet.ensure(ctx, openAuth = true)",
+      "switch ON = tsnet auth page")
+# Version beta.18 (187)
+p = upstream / "version.json"
+if p.exists():
+    t = p.read_text(encoding="utf-8")
+    t = t.replace('"version_code": 186,\n    "version_name": "1.0.0-beta.17"',
+                  '"version_code": 187,\n    "version_name": "1.0.0-beta.18"')
+    p.write_text(t, encoding="utf-8")
+    print("version -> 1.0.0-beta.18 (187)")
+print("BETA18 EMBEDDED TSNET DONE")
