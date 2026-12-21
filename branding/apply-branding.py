@@ -1635,13 +1635,105 @@ patch("app/src/main/java/ai/antigem/ui/opencode/OpenCodeProvidersPage.kt",
       "oauth poll 500ms")
 print("HONEST STATUS EK SACH + FAST CONNECT DONE")
 
-# 17e) Version beta.12 (181)
+# 17e) Version beta.13 (182) — bridge fix ke saath (section 19)
 p = upstream / "version.json"
 if p.exists():
     t = p.read_text(encoding="utf-8")
     if '"version_code": 179' in t:
         t = t.replace('"version_code": 179,\n    "version_name": "1.0.0-beta.10"',
-                      '"version_code": 181,\n    "version_name": "1.0.0-beta.12"')
+                      '"version_code": 182,\n    "version_name": "1.0.0-beta.13"')
         p.write_text(t, encoding="utf-8")
-        print("version -> 1.0.0-beta.12 (181)")
+        print("version -> 1.0.0-beta.13 (182)")
 print("TIMELINE MCP + PROVIDERS + MODEL SYNC DONE")
+
+# 19) BRIDGE ASAL FIX (Hero order 22 Dec 2026): Jarvis tailnet par sune.
+#     Jad: server sirf 127.0.0.1 bandha tha, Tailscale se bahar wala
+#     pahunch hi nahi sakta tha. Fix suraksha ke saath:
+#     - Dusra socket SIRF tailnet address (100.64.0.0/10, Tailscale
+#       CGNAT) par bandhta hai — 0.0.0.0/LAN par KABHI nahi.
+#     - Bahar (non-loopback) se SIRF /jarvis path chalega; terminal/
+#       android/browser aadi bahar se band (403).
+#     - Device key (X-Device-Id, LocalServerAuth) pehle ki tarah lazmi,
+#       constant-time jaanch barkarar. Key bina 401.
+#     - VPN baad me on ho to 15s jaanch se socket khud jud jayega;
+#       VPN band ho to address gayab, socket band nahi hota par
+#       pahunch khatm (interface hi nahi).
+bridge_rel = "app/src/main/java/ai/antigem/data/remote/AndroidLocalBridgeServer.kt"
+patch(bridge_rel, "import java.net.InetAddress",
+      "import java.net.Inet4Address\nimport java.net.InetAddress\nimport java.net.NetworkInterface // HEY JINI bridge",
+      "bridge imports")
+patch(bridge_rel, '                Log.i(TAG, "Bridge MCP / REST Server running on http://127.0.0.1:$boundPort")',
+      '                Log.i(TAG, "Bridge MCP / REST Server running on http://127.0.0.1:$boundPort")\n                startTailnetBridge() // HEY JINI: Jarvis tailnet par bhi, key ke saath',
+      "bridge tailnet start call")
+patch(bridge_rel, """    fun stop() {
+        isRunning = false""",
+      """    // HEY JINI bridge (22 Dec 2026): tailnet-only dusra socket.
+    private val tailnetSockets = mutableListOf<ServerSocket>()
+
+    /** Tailscale address 100.64.0.0/10 (CGNAT) me hota hai. */
+    private fun isTailnetAddress(addr: InetAddress?): Boolean {
+        val b = (addr as? Inet4Address)?.address ?: return false
+        return (b[0].toInt() and 0xFF) == 100 && (b[1].toInt() and 0xFF) in 64..127
+    }
+
+    private fun tailnetAddresses(): List<InetAddress> = runCatching {
+        NetworkInterface.getNetworkInterfaces().toList()
+            .filter { it.isUp && !it.isLoopback }
+            .flatMap { it.inetAddresses.toList() }
+            .filter { isTailnetAddress(it) }
+    }.getOrDefault(emptyList())
+
+    private fun startTailnetBridge() {
+        serverScope.launch {
+            while (isRunning) {
+                runCatching {
+                    synchronized(tailnetSockets) {
+                        tailnetSockets.removeAll { it.isClosed || it.localPort != boundPort }
+                        for (addr in tailnetAddresses()) {
+                            if (tailnetSockets.none { it.inetAddress == addr }) {
+                                // SIRF tailnet address par bandho — LAN/0.0.0.0 kabhi nahi
+                                val s = ServerSocket(boundPort, 50, addr)
+                                tailnetSockets += s
+                                Log.i(TAG, "HEY JINI bridge tailnet par sun raha hai: ${addr.hostAddress}:$boundPort (sirf /jarvis, device key lazmi)")
+                                serverScope.launch {
+                                    while (isRunning && !s.isClosed) {
+                                        runCatching {
+                                            val c = s.accept()
+                                            clientThreadPool.execute { handleClient(c) }
+                                        }.onFailure {
+                                            if (isRunning && !s.isClosed) Log.w(TAG, "tailnet accept error", it)
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }.onFailure { Log.w(TAG, "tailnet bridge jaanch fail", it) }
+                delay(15_000) // VPN baad me on ho to khud jud jaye
+            }
+        }
+    }
+
+    fun stop() {
+        isRunning = false
+        synchronized(tailnetSockets) {
+            tailnetSockets.forEach { runCatching { it.close() } }
+            tailnetSockets.clear()
+        }""",
+      "bridge tailnet socket + stop")
+patch(bridge_rel, "            // Handle CORS preflight",
+      """            // HEY JINI bridge suraksha: bahar (non-loopback) se sirf
+            // tailnet source + sirf /jarvis path. Baaki sab 403 —
+            // terminal/android/browser bahar se kabhi nahi khulenge.
+            // Device key ki jaanch iske baad pehle ki tarah lazmi hai.
+            val remoteAddr = socket.inetAddress
+            if (remoteAddr?.isLoopbackAddress != true &&
+                (!isTailnetAddress(remoteAddr) || path != "/jarvis")) {
+                Log.w(TAG, "Blocked non-tailnet/non-jarvis request to $path from ${remoteAddr?.hostAddress}")
+                sendResponse(out, 403, "application/json", "{\\"error\\": \\"Forbidden: bridge sirf tailnet se, sirf /jarvis\\"}")
+                return
+            }
+
+            // Handle CORS preflight""",
+      "bridge bahar sirf tailnet jarvis")
+print("BRIDGE TAILNET FIX DONE")
