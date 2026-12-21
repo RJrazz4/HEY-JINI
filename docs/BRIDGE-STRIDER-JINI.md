@@ -135,3 +135,16 @@ setting, saara kaam Strider kar sake. Safety gate ke saath."
   (time, source, path, tool — body/secret kabhi nahi).
 - Switch band = sab band, pin saaf. Bina approve/pin ke bahar
   wala kuch nahi kar sakta.
+
+## Beta.17 ek tap, baar baar allow band (22 Dec 2026, Hero naraz)
+Hero: "baar baar allow nahi. Ek single shot me sab approve/full
+access, warna chhod do."
+- Switch ab "Strider ko full access do (ek baar)": ek tap par
+  pairing + permissionPolicy=auto_all + taskApprovals=jarvis +
+  allowSettingChanges=true + bridge/VPN ensure. Koi dusra card nahi.
+- Confirm=true wala gate hataya — ek tap hi Hero ka confirm hai.
+- Switch band = sab wapas ask_each, pin saaf, service band.
+- Ek hi sakht rok bachi, jaan-boojh kar: OTP/password typing aur
+  banking/UPI Tier 4 gate me hamesha band hai. Ye full access se
+  bhi nahi khulta — paisa/OTP Hero ke haath me hi rahega.
+- Audit log barkarar: kya hua, kab hua, sab likha jayega.

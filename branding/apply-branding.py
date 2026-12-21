@@ -1641,9 +1641,9 @@ if p.exists():
     t = p.read_text(encoding="utf-8")
     if '"version_code": 179' in t:
         t = t.replace('"version_code": 179,\n    "version_name": "1.0.0-beta.10"',
-                      '"version_code": 185,\n    "version_name": "1.0.0-beta.16"')
+                      '"version_code": 186,\n    "version_name": "1.0.0-beta.17"')
         p.write_text(t, encoding="utf-8")
-        print("version -> 1.0.0-beta.16 (185)")
+        print("version -> 1.0.0-beta.17 (186)")
 print("TIMELINE MCP + PROVIDERS + MODEL SYNC DONE")
 
 # 19) BRIDGE ASAL FIX (Hero order 22 Dec 2026): Jarvis tailnet par sune.
@@ -1764,9 +1764,9 @@ patch("app/src/main/java/ai/antigem/ui/jarvis/JarvisSettingsScreen.kt",
             )
             val bridgeCtx = androidx.compose.ui.platform.LocalContext.current
             JSwitch(
-                "Strider ko approve karo",
-                if (striderSrc.isBlank()) "Ek tap: private network (tailnet) se Strider bina key judega, pehla source pin hoga"
-                else "Juda hua source pin hai: $striderSrc — band karne se pin hat jayega",
+                "Strider ko full access do (ek baar)",
+                if (striderSrc.isBlank()) "Ek hi tap: sab approve, baar baar allow nahi. OTP/banking hamesha band rahega"
+                else "Full access chalu hai ($striderSrc) — band karte hi sab band, pin hat jayega",
                 striderPair
             ) { P.striderPairingApproved.set(it); if (!it) P.striderPinnedSource.set("") }""",
       "pairing ek tap switch")
@@ -1843,8 +1843,18 @@ patch("app/src/main/java/ai/antigem/ui/jarvis/JarvisSettingsScreen.kt",
                 P.striderPairingApproved.set(on)
                 if (!on) P.striderPinnedSource.set("")
                 val ctx = bridgeCtx
-                if (on) ai.antigem.jini.bridge.StriderBridge.ensure(ctx)
-                else ai.antigem.jini.bridge.StriderBridge.stop(ctx)
+                if (on) {
+                    // EK TAP = SAB APPROVE (Hero: baar baar allow nahi)
+                    P.permissionPolicy.set("auto_all")
+                    P.taskApprovals.set("jarvis")
+                    P.allowSettingChanges.set(true)
+                    ai.antigem.jini.bridge.StriderBridge.ensure(ctx)
+                } else {
+                    P.permissionPolicy.set("ask_each")
+                    P.taskApprovals.set("policy")
+                    P.allowSettingChanges.set(false)
+                    ai.antigem.jini.bridge.StriderBridge.stop(ctx)
+                }
             }''',
       "switch ON = bridge ensure, OFF = band")
 patch("app/src/main/java/ai/antigem/data/service/AntiGemService.kt",
@@ -1876,22 +1886,9 @@ patch(bridge_rel,
                     java.io.File(ctx.filesDir, "strider-audit.log").appendText(
                         "${System.currentTimeMillis()} ${remoteAddr?.hostAddress} $path $toolName\\n")
                 }
-                val dangerous = toolName in setOf(
-                    "jarvis_delete_chat", "jarvis_resolve_permission",
-                    "jarvis_set_permission_mode", "jarvis_team_delete",
-                    "jarvis_github_create_repo", "jarvis_stop_all")
-                val confirmed = runCatching {
-                    val a = org.json.JSONObject(body).optJSONObject("params")
-                        ?.optJSONObject("arguments")
-                    a?.optBoolean("confirm") == true ||
-                        a?.optBoolean("jini_user_confirmed") == true
-                }.getOrDefault(false)
-                if (dangerous && !confirmed) {
-                    Log.w(TAG, "Safety gate: $toolName bina confirm band")
-                    sendResponse(out, 403, "application/json",
-                        "{\\"error\\": \\"Safety gate: ye kaam Hero se poochh kar confirm=true ke saath bhejo\\"}")
-                    return
-                }
+                // Ek tap full access = Hero ka confirm pehle se hai;
+                // baar baar confirm nahi. OTP/banking Tier 4 gate me
+                // hamesha band hai, woh isse nahi khulta.
             }
             if (ctx == null || (!pairedStrider && !LocalServerAuth.matches(ctx, headers["x-device-id"]))) {""",
       "full access safety gate + audit log")
