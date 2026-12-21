@@ -1641,9 +1641,9 @@ if p.exists():
     t = p.read_text(encoding="utf-8")
     if '"version_code": 179' in t:
         t = t.replace('"version_code": 179,\n    "version_name": "1.0.0-beta.10"',
-                      '"version_code": 184,\n    "version_name": "1.0.0-beta.15"')
+                      '"version_code": 185,\n    "version_name": "1.0.0-beta.16"')
         p.write_text(t, encoding="utf-8")
-        print("version -> 1.0.0-beta.15 (184)")
+        print("version -> 1.0.0-beta.16 (185)")
 print("TIMELINE MCP + PROVIDERS + MODEL SYNC DONE")
 
 # 19) BRIDGE ASAL FIX (Hero order 22 Dec 2026): Jarvis tailnet par sune.
@@ -1728,7 +1728,7 @@ patch(bridge_rel, "            // Handle CORS preflight",
             // Device key ki jaanch iske baad pehle ki tarah lazmi hai.
             val remoteAddr = socket.inetAddress
             if (remoteAddr?.isLoopbackAddress != true &&
-                (!isTailnetAddress(remoteAddr) || path != "/jarvis")) {
+                (!isTailnetAddress(remoteAddr) || path !in setOf("/jarvis", "/android", "/terminal", "/browser", "/notes", "/api/health"))) {
                 Log.w(TAG, "Blocked non-tailnet/non-jarvis request to $path from ${remoteAddr?.hostAddress}")
                 sendResponse(out, 403, "application/json", "{\\"error\\": \\"Forbidden: bridge sirf tailnet se, sirf /jarvis\\"}")
                 return
@@ -1776,7 +1776,7 @@ patch(bridge_rel,
             // pin kiya hua source = bina device key chalega (key transfer
             // khatm). Pehla tailnet source approve ke baad pin hota hai;
             // dusra source band. Baaki sab par key pehle ki tarah lazmi.
-            val pairedStrider = ctx != null && path == "/jarvis" && isTailnetAddress(remoteAddr) && run {
+            val pairedStrider = ctx != null && path in setOf("/jarvis", "/android", "/terminal", "/browser", "/notes", "/api/health") && isTailnetAddress(remoteAddr) && run {
                 val sp = ctx.getSharedPreferences("jarvis_prefs", Context.MODE_PRIVATE)
                 if (!sp.getBoolean("strider_pairing_approved", false)) false else {
                     val pin = sp.getString("strider_pinned_source", "") ?: ""
@@ -1852,3 +1852,47 @@ patch("app/src/main/java/ai/antigem/data/service/AntiGemService.kt",
       "ai.antigem.data.remote.AndroidLocalBridgeServer.instance.start(this)\n        ai.antigem.jini.bridge.StriderBridge.ensure(this) // HEY JINI: approve ho to bridge+VPN khud chalu",
       "service start par bridge ensure")
 print("BETA15 PERMANENT BRIDGE DONE")
+
+# 22) BETA.16 FULL ACCESS (Hero order 22 Dec 2026: "sirf chat padhna
+#     nahi, full access — har option click, har setting, saara kaam
+#     Strider kar sake. Safety gate ke saath."):
+#     - Paired Strider (approve switch + pin source) ko saare MCP
+#       endpoint: /jarvis (chat/task/setting/screen/IDE/GitHub),
+#       /android (click/tap/type — Tier 4 gate andar pehle se hai:
+#       OTP kabhi nahi, banking/destructive bina haan band),
+#       /terminal, /browser, /notes.
+#     - Destructive jarvis tools par safety gate: confirm=true bina
+#       band. Strider pehle Hero se chat me poochhega, phir confirm.
+#     - Har bahar wali call ka audit log (path + tool + source,
+#       body/secret kabhi nahi): files/strider-audit.log
+patch(bridge_rel,
+      '            if (ctx == null || (!pairedStrider && !LocalServerAuth.matches(ctx, headers["x-device-id"]))) {',
+      """            // HEY JINI beta.16 full access safety gate + audit
+            if (pairedStrider && ctx != null) {
+                val toolName = runCatching {
+                    org.json.JSONObject(body).optJSONObject("params")?.optString("name") ?: ""
+                }.getOrDefault("")
+                runCatching {
+                    java.io.File(ctx.filesDir, "strider-audit.log").appendText(
+                        "${System.currentTimeMillis()} ${remoteAddr?.hostAddress} $path $toolName\\n")
+                }
+                val dangerous = toolName in setOf(
+                    "jarvis_delete_chat", "jarvis_resolve_permission",
+                    "jarvis_set_permission_mode", "jarvis_team_delete",
+                    "jarvis_github_create_repo", "jarvis_stop_all")
+                val confirmed = runCatching {
+                    val a = org.json.JSONObject(body).optJSONObject("params")
+                        ?.optJSONObject("arguments")
+                    a?.optBoolean("confirm") == true ||
+                        a?.optBoolean("jini_user_confirmed") == true
+                }.getOrDefault(false)
+                if (dangerous && !confirmed) {
+                    Log.w(TAG, "Safety gate: $toolName bina confirm band")
+                    sendResponse(out, 403, "application/json",
+                        "{\\"error\\": \\"Safety gate: ye kaam Hero se poochh kar confirm=true ke saath bhejo\\"}")
+                    return
+                }
+            }
+            if (ctx == null || (!pairedStrider && !LocalServerAuth.matches(ctx, headers["x-device-id"]))) {""",
+      "full access safety gate + audit log")
+print("BETA16 FULL ACCESS DONE")

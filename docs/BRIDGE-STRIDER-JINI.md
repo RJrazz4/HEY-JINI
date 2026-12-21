@@ -119,3 +119,19 @@ read-only jaanch karega aur chats padh kar dikhayega — tabhi bridge
   source WhoIs se pin wala Strider hi allow.
 - Keemat: APK ~20MB bada, CI me Go AAR build step, ek phase ka kaam.
   Beta.15 ke baad yahi hoga — tab "VPN" shabd hi khatm.
+
+## Beta.16 full access (22 Dec 2026, Hero order)
+Hero: "sirf chat padhna nahi, full access — har option click, har
+setting, saara kaam Strider kar sake. Safety gate ke saath."
+- Paired Strider ko saare MCP endpoint khule: /jarvis (chat padhna/
+  bhejna, task start/stop, model, setting get/set, screen/settings
+  kholna, IDE project/file, GitHub), /android (click/tap/type —
+  Tier 4 gate andar: OTP kabhi nahi, banking/destructive bina
+  Hero ki haan band), /terminal, /browser, /notes.
+- Safety gate: delete chat, permission resolve, permission mode,
+  team delete, repo create, stop-all — confirm=true bina band.
+  Strider pehle Hero se chat me poochhega, phir confirm bhejega.
+- Audit log: har bahar wali call files/strider-audit.log me
+  (time, source, path, tool — body/secret kabhi nahi).
+- Switch band = sab band, pin saaf. Bina approve/pin ke bahar
+  wala kuch nahi kar sakta.
