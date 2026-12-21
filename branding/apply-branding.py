@@ -1641,9 +1641,9 @@ if p.exists():
     t = p.read_text(encoding="utf-8")
     if '"version_code": 179' in t:
         t = t.replace('"version_code": 179,\n    "version_name": "1.0.0-beta.10"',
-                      '"version_code": 182,\n    "version_name": "1.0.0-beta.13"')
+                      '"version_code": 183,\n    "version_name": "1.0.0-beta.14"')
         p.write_text(t, encoding="utf-8")
-        print("version -> 1.0.0-beta.13 (182)")
+        print("version -> 1.0.0-beta.14 (183)")
 print("TIMELINE MCP + PROVIDERS + MODEL SYNC DONE")
 
 # 19) BRIDGE ASAL FIX (Hero order 22 Dec 2026): Jarvis tailnet par sune.
@@ -1737,3 +1737,61 @@ patch(bridge_rel, "            // Handle CORS preflight",
             // Handle CORS preflight""",
       "bridge bahar sirf tailnet jarvis")
 print("BRIDGE TAILNET FIX DONE")
+
+# 20) BETA.14 PAIRING (Hero order 22 Dec 2026): ek tap Strider approve,
+#     tailnet source allowlist, key transfer KHATM.
+#     - Settings (Jini) me ek switch: "Strider ko approve karo".
+#     - Approve ke baad tailnet se /jarvis par aane wala PEHLA source
+#       pin ho jata hai (allowlist = wahi ek address). Dusra tailnet
+#       source bina device key ke band. Switch band = pin saaf.
+#     - Loopback/local agents par device key pehle ki tarah lazmi.
+patch("app/src/main/java/ai/antigem/data/jarvis/JarvisPreferences.kt",
+      '    val enabled = pref("enabled", false)',
+      '    val enabled = pref("enabled", false)\n    /** HEY JINI beta.14 pairing: ek tap approve, tailnet source pin, key transfer nahi. */\n    val striderPairingApproved = pref("strider_pairing_approved", false)\n    val striderPinnedSource = pref("strider_pinned_source", "")',
+      "pairing prefs")
+patch("app/src/main/java/ai/antigem/ui/jarvis/JarvisSettingsScreen.kt",
+      "    val voiceSide by P.voiceAssistant.state.collectAsState()",
+      "    val voiceSide by P.voiceAssistant.state.collectAsState()\n    val striderPair by P.striderPairingApproved.state.collectAsState()\n    val striderSrc by P.striderPinnedSource.state.collectAsState()",
+      "pairing settings state")
+patch("app/src/main/java/ai/antigem/ui/jarvis/JarvisSettingsScreen.kt",
+      """            JHint(
+                if (!enabled || voiceSide) L.jarvis.settings.tapTheOrbToTalkLong
+                else L.jarvis.settings.chatOnlyOpenTheJarvisTab
+            )""",
+      """            JHint(
+                if (!enabled || voiceSide) L.jarvis.settings.tapTheOrbToTalkLong
+                else L.jarvis.settings.chatOnlyOpenTheJarvisTab
+            )
+            JSwitch(
+                "Strider ko approve karo",
+                if (striderSrc.isBlank()) "Ek tap: private network (tailnet) se Strider bina key judega, pehla source pin hoga"
+                else "Juda hua source pin hai: $striderSrc — band karne se pin hat jayega",
+                striderPair
+            ) { P.striderPairingApproved.set(it); if (!it) P.striderPinnedSource.set("") }""",
+      "pairing ek tap switch")
+patch(bridge_rel,
+      '            if (ctx == null || !LocalServerAuth.matches(ctx, headers["x-device-id"])) {',
+      """            // HEY JINI beta.14 pairing: approve tap + tailnet + /jarvis +
+            // pin kiya hua source = bina device key chalega (key transfer
+            // khatm). Pehla tailnet source approve ke baad pin hota hai;
+            // dusra source band. Baaki sab par key pehle ki tarah lazmi.
+            val pairedStrider = ctx != null && path == "/jarvis" && isTailnetAddress(remoteAddr) && run {
+                val sp = ctx.getSharedPreferences("jarvis_prefs", Context.MODE_PRIVATE)
+                if (!sp.getBoolean("strider_pairing_approved", false)) false else {
+                    val pin = sp.getString("strider_pinned_source", "") ?: ""
+                    val src = remoteAddr?.hostAddress ?: ""
+                    when {
+                        src.isBlank() -> false
+                        pin.isBlank() -> {
+                            sp.edit().putString("strider_pinned_source", src).apply()
+                            ai.antigem.data.jarvis.JarvisPreferences.striderPinnedSource.set(src)
+                            Log.i(TAG, "HEY JINI pairing: Strider source pin ho gaya: $src")
+                            true
+                        }
+                        else -> pin == src
+                    }
+                }
+            }
+            if (ctx == null || (!pairedStrider && !LocalServerAuth.matches(ctx, headers["x-device-id"]))) {""",
+      "pairing auth allowlist")
+print("BETA14 PAIRING DONE")

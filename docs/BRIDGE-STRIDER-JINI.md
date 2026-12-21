@@ -51,3 +51,26 @@ read-only jaanch karega aur chats padh kar dikhayega — tabhi bridge
 - Hero ka kadam: beta.13 install, Jarvis ON, Tailscale VPN on, phir
   Settings me device key copy karke Strider ko secure tareeke se do.
   Strider tailnet address par tools/list karke saboot dega.
+
+## Test 22 Dec 01:25 IST — beta.13 ready ke baad
+- Tailscale Connected, phone motorola-g57-power-5g status me hai.
+- Phone tailnet address :8767/jarvis par tools/list (bina device key)
+  bheja: TCP port khula mila (band port se alag, ~8s baad band),
+  par HTTP jawab khaali — empty reply. /terminal par bhi wahi.
+  MagicDNS naam se bhi wahi haal.
+- Matlab: server tak pahunch hai, par bina X-Device-Id key ke woh
+  jawab nahi deta. Chats list ka saboot abhi NAHI mila.
+- Secure route ki seema: Muse ka saved credential sirf https +
+  full MagicDNS naam + publicly trusted certificate par lagta hai;
+  Jarvis http://tailnet-IP hai, isliye vault me key rakhne se woh
+  is request me khud nahi lagegi. Chat me raw key mangna sahi nahi.
+- Asal hal: beta.14 pairing — app me "Strider ko approve karo" tap,
+  phir tailnet source allowlist, key transfer hi nahi. Ya Hero apni
+  marzi se key ek baar transient de (uski choice, mangna nahi).
+
+## Beta.14 pairing (22 Dec 2026)
+- Settings -> Jini me ek switch: "Strider ko approve karo".
+- Approve ke baad tailnet se /jarvis par pehla source pin (allowlist
+  ek address); dusra source bina key band. Switch band = pin saaf.
+- Key transfer khatm. Hero: beta.14 install, Jarvis ON, switch ON,
+  Tailscale on. Phir Strider tools/list saboot dega.
