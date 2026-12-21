@@ -1641,9 +1641,9 @@ if p.exists():
     t = p.read_text(encoding="utf-8")
     if '"version_code": 179' in t:
         t = t.replace('"version_code": 179,\n    "version_name": "1.0.0-beta.10"',
-                      '"version_code": 183,\n    "version_name": "1.0.0-beta.14"')
+                      '"version_code": 184,\n    "version_name": "1.0.0-beta.15"')
         p.write_text(t, encoding="utf-8")
-        print("version -> 1.0.0-beta.14 (183)")
+        print("version -> 1.0.0-beta.15 (184)")
 print("TIMELINE MCP + PROVIDERS + MODEL SYNC DONE")
 
 # 19) BRIDGE ASAL FIX (Hero order 22 Dec 2026): Jarvis tailnet par sune.
@@ -1762,6 +1762,7 @@ patch("app/src/main/java/ai/antigem/ui/jarvis/JarvisSettingsScreen.kt",
                 if (!enabled || voiceSide) L.jarvis.settings.tapTheOrbToTalkLong
                 else L.jarvis.settings.chatOnlyOpenTheJarvisTab
             )
+            val bridgeCtx = androidx.compose.ui.platform.LocalContext.current
             JSwitch(
                 "Strider ko approve karo",
                 if (striderSrc.isBlank()) "Ek tap: private network (tailnet) se Strider bina key judega, pehla source pin hoga"
@@ -1795,3 +1796,59 @@ patch(bridge_rel,
             if (ctx == null || (!pairedStrider && !LocalServerAuth.matches(ctx, headers["x-device-id"]))) {""",
       "pairing auth allowlist")
 print("BETA14 PAIRING DONE")
+
+# 21) BETA.15 PERMANENT BRIDGE (Hero order 22 Dec 2026: "permanent fix
+#     karo, alag se VPN on karna padta hai iska koi jugaad"):
+#     - Foreground service: bridge server hamesha chalu, app background
+#       me mare to bhi zinda.
+#     - Tailnet address na ho to app Tailscale ko uske documented
+#       CONNECT_VPN broadcast se KHUD jagata hai — Hero ko alag VPN
+#       on nahi karna (ek baar login + permission ke baad).
+#     - Har 30s jaanch, VPN gira to phir jagao.
+#     - Switch ON karte hi ensure, OFF karte hi service band.
+#     Agla phase embedded tsnet (docs/BRIDGE-STRIDER-JINI.md) — tab
+#     Tailscale app hi nahi lagega; ye uska pehla pakka kadam hai.
+bridge_src = repo / "branding/jini-bridge/StriderBridge.kt"
+assert bridge_src.exists(), "StriderBridge.kt nahi mili"
+bridge_dst = upstream / "app/src/main/java/ai/antigem/jini/bridge"
+bridge_dst.mkdir(parents=True, exist_ok=True)
+shutil.copy(bridge_src, bridge_dst / "StriderBridge.kt")
+print("StriderBridge.kt app me gaya")
+
+_mf = upstream / "app/src/main/AndroidManifest.xml"
+_t = _mf.read_text(encoding="utf-8")
+assert "StriderBridgeService" not in _t
+assert "</application>" in _t
+_t = _t.replace("</application>", """        <!-- HEY JINI Strider Bridge: hamesha chalu, VPN khud jagata hai -->
+        <service
+            android:name="ai.antigem.jini.bridge.StriderBridgeService"
+            android:exported="false"
+            android:foregroundServiceType="specialUse">
+            <property
+                android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE"
+                android:value="Strider bridge: keeps the private Jarvis link alive and wakes the tailnet" />
+        </service>
+    </application>""", 1)
+assert "<application" in _t
+_t = _t.replace("<application", """<queries>
+        <package android:name="com.tailscale.ipn" />
+    </queries>
+    <application""", 1)
+_mf.write_text(_t, encoding="utf-8")
+print("Manifest StriderBridgeService + tailscale queries")
+
+patch("app/src/main/java/ai/antigem/ui/jarvis/JarvisSettingsScreen.kt",
+      ') { P.striderPairingApproved.set(it); if (!it) P.striderPinnedSource.set("") }',
+      ''') { on ->
+                P.striderPairingApproved.set(on)
+                if (!on) P.striderPinnedSource.set("")
+                val ctx = bridgeCtx
+                if (on) ai.antigem.jini.bridge.StriderBridge.ensure(ctx)
+                else ai.antigem.jini.bridge.StriderBridge.stop(ctx)
+            }''',
+      "switch ON = bridge ensure, OFF = band")
+patch("app/src/main/java/ai/antigem/data/service/AntiGemService.kt",
+      "ai.antigem.data.remote.AndroidLocalBridgeServer.instance.start(this)",
+      "ai.antigem.data.remote.AndroidLocalBridgeServer.instance.start(this)\n        ai.antigem.jini.bridge.StriderBridge.ensure(this) // HEY JINI: approve ho to bridge+VPN khud chalu",
+      "service start par bridge ensure")
+print("BETA15 PERMANENT BRIDGE DONE")

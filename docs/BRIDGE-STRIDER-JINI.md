@@ -74,3 +74,48 @@ read-only jaanch karega aur chats padh kar dikhayega — tabhi bridge
   ek address); dusra source bina key band. Switch band = pin saaf.
 - Key transfer khatm. Hero: beta.14 install, Jarvis ON, switch ON,
   Tailscale on. Phir Strider tools/list saboot dega.
+
+## Test 22 Dec 02:29 IST — beta.14 approve ke baad
+- Hero ne approve kar diya. Tailscale Connected, phone
+  motorola-g57-power-5g status me hai.
+- Sahi tareeka CONNECT tunnel (--proxytunnel) se /jarvis par
+  initialize + tools/list bheja: tunnel "Connection Established"
+  deta hai, phir ~8s baad connection reset, HTTP jawab nahi.
+  MagicDNS naam se bhi wahi. Band port par bhi waisa hi reset —
+  matlab phone/app taraf se server jawab nahi de raha (app
+  background/killed, Jarvis server band, ya phone Tailscale
+  asal me offline), pairing auth tak baat pahunchi hi nahi.
+- Chats list / 2AM plan chat ka saboot abhi NAHI mila.
+- Agla kadam: Hero HEY JINI app foreground me khula rakhe,
+  Jarvis ON + "Strider ko approve karo" ON dikhaye (screenshot),
+  Tailscale VPN on rakhe; phir turant tools/list dobara chalega.
+
+## Test 22 Dec 02:33 IST — screenshot pakka, phir bhi empty reply
+- Hero screenshot: Turn on Jini ON, "Strider ko approve karo" ON,
+  app foreground. Phir bhi /jarvis initialize + tools/list par
+  ~8s baad empty reply (IP aur MagicDNS dono). Chats saboot NAHI mila.
+- Jad ke ummeedvaar: (1) Tailscale VPN asal me gira hua (status me
+  naam dikhna online ka saboot nahi), (2) bridge server background
+  me mara hua. Dono ka ilaaj beta.15 me hai.
+
+## Beta.15 permanent fix (22 Dec 2026, Hero: "VPN alag on na karna pade")
+- Foreground service (StriderBridgeService): approve ON ho to bridge
+  server hamesha chalu, app background me mare to bhi zinda.
+- Tailnet address na dikhe to app Tailscale ko uske documented
+  CONNECT_VPN broadcast (com.tailscale.ipn.IPNReceiver) se KHUD
+  jagata hai. Har 30s jaanch; VPN gira to phir jagao.
+- Switch ON = ensure, OFF = service band + pin saaf.
+- Hero ka ek-baari kaam sirf itna bacha: Tailscale me ek baar login
+  + VPN permission (ho chuka hai). Uske baad alag VPN on nahi karna.
+- Seema saaf: ye Tailscale app ko jagata hai, usey khatm nahi karta.
+
+## Agla phase — embedded tailnet (asal permanent)
+- App ke andar tsnet node (Go, gomobile AAR): HEY JINI khud tailnet
+  ka member bane "hey-jini" naam se, userspace WireGuard, koi system
+  VPN slot nahi, Tailscale app hi nahi lagega.
+- Login: app me ek tap -> auth URL khule, Hero approve kare; node
+  identity app ke private storage me rahe.
+- Go listener sirf /jarvis ko 127.0.0.1:8767 par forward kare,
+  source WhoIs se pin wala Strider hi allow.
+- Keemat: APK ~20MB bada, CI me Go AAR build step, ek phase ka kaam.
+  Beta.15 ke baad yahi hoga — tab "VPN" shabd hi khatm.
