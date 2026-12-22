@@ -1894,63 +1894,10 @@ patch(bridge_rel,
       "full access safety gate + audit log")
 print("BETA16 FULL ACCESS DONE")
 
-# 23) BETA.18 EMBEDDED TSNET (Hero order 22 Dec 2026: "app khud tailnet
-#     member, alag VPN nahi, full access" — ek bada kaam):
-#     - Go tsnet node gomobile AAR ban kar APK ke andar; HEY JINI khud
-#       "hey-jini" naam se tailnet member, userspace WireGuard, koi
-#       system VPN slot nahi, Tailscale app hi nahi lagega.
-#     - CI me Go pehle se hai; yahi overlay gomobile bind chalata hai
-#       (workflow file chhune ki zaroorat nahi). NDK runner par hota hai.
-#     - Proxy token + asal source header bhejta hai; bridge paired
-#       Strider wahi se pehchanta hai, pin allowlist barkarar.
-#     - Version beta.18 (187).
-import subprocess as _sp, os as _os
-_tsnet_dir = repo / "branding/jini-tsnet"
-_aar = repo / "branding/jinitsnet.aar"
-if not _aar.exists():
-    print("gomobile bind: jinitsnet.aar bana raha hoon...")
-    _env = dict(_os.environ)
-    _env["PATH"] = _env.get("PATH", "") + ":" + str(Path.home() / "go/bin")
-    # NDK khud dhoondho: runner par ANDROID_NDK_HOME hamesha set nahi
-    # hota, gomobile bind bina NDK ke fail hota hai.
-    if not _env.get("ANDROID_NDK_HOME"):
-        _sdk = _env.get("ANDROID_HOME") or _env.get("ANDROID_SDK_ROOT") or ""
-        _ndks = sorted(Path(_sdk, "ndk").glob("*")) if _sdk else []
-        if _ndks:
-            _env["ANDROID_NDK_HOME"] = str(_ndks[-1])
-            print("ANDROID_NDK_HOME ->", _env["ANDROID_NDK_HOME"])
-    _sp.run(["go", "install", "golang.org/x/mobile/cmd/gomobile@latest"],
-            check=True, env=_env)
-    _sp.run(["go", "install", "golang.org/x/mobile/cmd/gobind@latest"],
-            check=True, env=_env)
-    # gomobile bind: x/mobile module graph me lazmi hai (jad fix)
-    _sp.run(["go", "get", "golang.org/x/mobile@latest"],
-            cwd=_tsnet_dir, check=True, env=_env)
-    _sp.run(["go", "mod", "tidy"], cwd=_tsnet_dir, check=True, env=_env)
-    _sp.run(["gomobile", "init"], check=True, env=_env)
-    # androidapi 24 = app ke minSdk 24 se barabar (run #38 jad: AAR
-    # minSdk 26 app minSdk 24 se takraya, manifest merger fail).
-    # gomobile ka minimum 16 hai aur tsnet userspace node API 24
-    # (Android 7) par chalta hai — app ka minSdk badhane ki zaroorat
-    # nahi, purane API 24-25 phone bhi bache rehte hain.
-    _sp.run(["gomobile", "bind", "-target=android/arm64", "-androidapi", "24",
-             "-o", str(_aar), "."], cwd=_tsnet_dir, check=True, env=_env)
-    print("jinitsnet.aar ban gaya:", _aar.stat().st_size)
-_libs = upstream / "app/libs"
-_libs.mkdir(parents=True, exist_ok=True)
-shutil.copy(_aar, _libs / "jinitsnet.aar")
-_bg = upstream / "app/build.gradle.kts"
-_bt = _bg.read_text(encoding="utf-8")
-assert "jinitsnet" not in _bt
-_bg.write_text(_bt + '\n// HEY JINI embedded tsnet\ndependencies { implementation(files("libs/jinitsnet.aar")) }\n',
-               encoding="utf-8")
-print("jinitsnet.aar app/libs me + gradle dependency")
-
-_ts_src = repo / "branding/jini-bridge/JiniTsnet.kt"
-assert _ts_src.exists(), "JiniTsnet.kt nahi mili"
-shutil.copy(_ts_src, bridge_dst / "JiniTsnet.kt")
-print("JiniTsnet.kt app me gaya")
-
+# 23) BETA.18 tsnet — BAND (Hero 22 Dec: Tailscale rasta khatm,
+#     direct relay bridge beta.19 neeche hai). Gomobile AAR aur
+#     JiniTsnet ab APK me nahi jaate; sirf loopback token wala paired
+#     pehchan patch bacha hai, relay wahi use karta hai.
 # Proxy se aayi request: loopback + sahi token + source pin = paired.
 patch(bridge_rel,
       "            val pairedStrider = ctx != null && path in setOf(\"/jarvis\", \"/android\", \"/terminal\", \"/browser\", \"/notes\", \"/api/health\") && isTailnetAddress(remoteAddr) && run {",
@@ -1967,11 +1914,6 @@ patch(bridge_rel,
       '                    val src = remoteAddr?.hostAddress ?: ""',
       '                    val src = effRemote?.hostAddress ?: ""',
       "tsnet source pin")
-# Switch ON par auth page khule (ek baar approve)
-patch("app/src/main/java/ai/antigem/ui/jarvis/JarvisSettingsScreen.kt",
-      "                    ai.antigem.jini.bridge.StriderBridge.ensure(ctx)",
-      "                    ai.antigem.jini.bridge.StriderBridge.ensure(ctx)\n                    ai.antigem.jini.bridge.JiniTsnet.ensure(ctx, openAuth = true)",
-      "switch ON = tsnet auth page")
 # Version beta.18 (187)
 p = upstream / "version.json"
 if p.exists():
@@ -1981,3 +1923,34 @@ if p.exists():
     p.write_text(t, encoding="utf-8")
     print("version -> 1.0.0-beta.18 (187)")
 print("BETA18 EMBEDDED TSNET DONE")
+
+# 24) BETA.19 DIRECT RELAY BRIDGE (Hero order 22 Dec 2026, gussa hak:
+#     "koi alag application nahi, kal se direct connect bridge manga
+#     tha"). Tailscale poora band. HEY JINI khud outbound relay
+#     (MQTT/TLS) se judta hai, Strider bhi wahi judta hai. Phone par
+#     sirf ek switch; pehli baar 8-akshar pair code Strider ko ek
+#     baar batana hai, phir ECDH chabi save, har message AES-GCM band.
+#     Full access wahi (/jarvis /android /terminal /browser /notes),
+#     OTP/banking Tier 4 gate me hamesha band wahi.
+_relay_src = repo / "branding/jini-bridge/RelayBridge.kt"
+assert _relay_src.exists(), "RelayBridge.kt nahi mili"
+shutil.copy(_relay_src, bridge_dst / "RelayBridge.kt")
+print("RelayBridge.kt app me gaya")
+
+# Switch ke neeche pair code / bridge haal sachha dikhe
+patch("app/src/main/java/ai/antigem/ui/jarvis/JarvisSettingsScreen.kt",
+      '''                if (striderSrc.isBlank()) "Ek hi tap: sab approve, baar baar allow nahi. OTP/banking hamesha band rahega"
+                else "Full access chalu hai ($striderSrc) — band karte hi sab band, pin hat jayega",''',
+      '''                if (!striderPair) "Ek hi tap: sab approve, baar baar allow nahi. Koi alag app/VPN nahi. OTP/banking hamesha band rahega"
+                else ai.antigem.jini.bridge.RelayBridge.statusLine(bridgeCtx),''',
+      "switch neeche pair code / relay haal")
+
+# Version beta.19 (188)
+p = upstream / "version.json"
+if p.exists():
+    t = p.read_text(encoding="utf-8")
+    t = t.replace('"version_code": 187,\n    "version_name": "1.0.0-beta.18"',
+                  '"version_code": 188,\n    "version_name": "1.0.0-beta.19"')
+    p.write_text(t, encoding="utf-8")
+    print("version -> 1.0.0-beta.19 (188)")
+print("BETA19 DIRECT RELAY BRIDGE DONE")

@@ -4,15 +4,12 @@ import android.app.Notification
 import android.app.NotificationChannel
 import android.app.NotificationManager
 import android.app.Service
-import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
 import android.content.pm.ServiceInfo
 import android.os.Build
 import android.os.IBinder
 import android.util.Log
-import java.net.Inet4Address
-import java.net.NetworkInterface
 
 /**
  * HEY JINI bridge permanent fix (Hero order, 22 Dec 2026):
@@ -37,26 +34,6 @@ object StriderBridge {
         ctx.getSharedPreferences("jarvis_prefs", Context.MODE_PRIVATE)
             .getBoolean("strider_pairing_approved", false)
 
-    fun tailnetAddress(): String? = runCatching {
-        NetworkInterface.getNetworkInterfaces().toList()
-            .filter { it.isUp && !it.isLoopback }
-            .flatMap { it.inetAddresses.toList() }
-            .filterIsInstance<Inet4Address>()
-            .firstOrNull {
-                val b = it.address
-                (b[0].toInt() and 0xFF) == 100 && (b[1].toInt() and 0xFF) in 64..127
-            }?.hostAddress
-    }.getOrNull()
-
-    /** Tailscale ko khud jagao — documented external CONNECT_VPN receiver. */
-    fun wakeTailscale(ctx: Context) {
-        runCatching {
-            val i = Intent("com.tailscale.ipn.CONNECT_VPN")
-            i.component = ComponentName("com.tailscale.ipn", "com.tailscale.ipn.IPNReceiver")
-            ctx.sendBroadcast(i)
-            Log.i(TAG, "Tailscale CONNECT_VPN broadcast bheja")
-        }.onFailure { Log.w(TAG, "Tailscale jagana fail (app hai?)", it) }
-    }
 
     fun ensure(ctx: Context) {
         if (!approved(ctx)) return
@@ -65,31 +42,18 @@ object StriderBridge {
             if (Build.VERSION.SDK_INT >= 26) ctx.startForegroundService(i)
             else ctx.startService(i)
         }.onFailure { Log.w(TAG, "bridge service start fail", it) }
-        // Embedded tsnet pehle (alag VPN nahi); purana Tailscale rasta
-        // sirf backup jab tak tsnet login na ho jaye.
-        JiniTsnet.ensure(ctx)
-        if (tailnetAddress() == null && !JiniTsnet.status(ctx).startsWith("running:")) wakeTailscale(ctx)
+        // Direct relay bridge (beta.19): app khud outbound judta hai,
+        // koi alag app/VPN/login nahi. Tailscale rasta band.
+        RelayBridge.ensure(ctx)
         runCatching { ai.antigem.data.remote.AndroidLocalBridgeServer.instance.start(ctx) }
     }
 
     fun stop(ctx: Context) {
+        RelayBridge.stop()
         runCatching { ctx.stopService(Intent(ctx, StriderBridgeService::class.java)) }
     }
 
-    fun statusLine(ctx: Context): String {
-        val sp = ctx.getSharedPreferences("jarvis_prefs", Context.MODE_PRIVATE)
-        val addr = tailnetAddress()
-        val pin = sp.getString("strider_pinned_source", "") ?: ""
-        val ts = JiniTsnet.status(ctx)
-        return when {
-            ts.startsWith("running:") && pin.isNotBlank() -> "Bridge chalu hai — Strider juda hai ($pin)"
-            ts.startsWith("running:") -> "Bridge chalu hai (${ts.removePrefix("running:")}) — Strider ke judne ka intezaar"
-            ts.startsWith("auth:") -> "Ek baar approve karo — auth page khulega"
-            addr != null && pin.isNotBlank() -> "Bridge chalu hai — Strider juda hai ($pin)"
-            addr != null -> "Bridge chalu hai — Strider ke judne ka intezaar"
-            else -> "Bridge VPN jaga raha hai — Tailscale login ek baar lazmi hai"
-        }
-    }
+    fun statusLine(ctx: Context): String = RelayBridge.statusLine(ctx)
 }
 
 class StriderBridgeService : Service() {
@@ -104,7 +68,7 @@ class StriderBridgeService : Service() {
         )
         val notif: Notification = Notification.Builder(this, "strider_bridge")
             .setContentTitle("HEY JINI — Strider Bridge")
-            .setContentText("Bridge chalu hai, VPN khud sambhalega")
+            .setContentText("Direct bridge chalu hai")
             .setSmallIcon(android.R.drawable.stat_sys_data_bluetooth)
             .setOngoing(true)
             .build()
@@ -121,9 +85,7 @@ class StriderBridgeService : Service() {
                     runCatching {
                         ai.antigem.data.remote.AndroidLocalBridgeServer.instance.start(this)
                     }
-                    if (StriderBridge.tailnetAddress() == null) {
-                        StriderBridge.wakeTailscale(this)
-                    }
+                    RelayBridge.ensure(this)
                     runCatching { Thread.sleep(30_000) }
                 }
             }.apply { isDaemon = true; name = "strider-bridge" }.start()

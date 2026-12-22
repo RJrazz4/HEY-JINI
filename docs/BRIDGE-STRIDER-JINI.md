@@ -148,3 +148,60 @@ access, warna chhod do."
   banking/UPI Tier 4 gate me hamesha band hai. Ye full access se
   bhi nahi khulta — paisa/OTP Hero ke haath me hi rahega.
 - Audit log barkarar: kya hua, kab hua, sab likha jayega.
+
+## Test 22 Dec 03:15 IST — beta.17 full access ON screenshot ke baad
+- Hero screenshot pakka: "Strider ko full access do (ek baar)" ON.
+- Tailscale Connected, phone status me hai. /jarvis initialize +
+  tools/list aur /api/health (IP + MagicDNS dono) bheja: har baar
+  ~8s baad empty reply / connection reset, HTTP jawab NAHI.
+  Band port par bhi waisa hi 8s — matlab TCP dial hi phone tak
+  nahi pahunch raha, auth/pairing tak baat gayi hi nahi.
+- Chats list / Antigravity 2AM 15-din chat ka saboot abhi NAHI mila.
+- Jad ke ummeedvaar: (1) phone Tailscale asal me offline/exit-node
+  haal me hai (status me naam online ka saboot nahi), (2) beta.17
+  me switch pehle se ON tha isliye ensure dobara trigger nahi hua
+  aur bridge service/server chalu nahi, (3) Android VPN TUN par
+  tailnet address par bandha socket bahar se dial nahi hota.
+- Agla ek-shot kadam: Hero switch ek baar OFF->ON kare, app
+  foreground rakhe, Tailscale app me Connected + muse device
+  dikhe; phir turant /api/health. Phir bhi empty to jad (3) pakki
+  aur ilaaj embedded tsnet phase hai.
+
+## Test 22 Dec 03:20 IST — switch OFF->ON ke baad ek shot
+- Hero ne "Dekho" kaha switch OFF->ON ke baad. Tailscale Connected,
+  phone status me. Ek hi shot me /api/health + /jarvis initialize,
+  tools/list, jarvis_list_chats bheja: sab par empty reply /
+  connection reset, HTTP jawab NAHI.
+- Matlab switch toggle se bhi server bahar se nahi khula. Jad (3)
+  sabse mazboot: Android VPN TUN par tailnet address socket bahar
+  se dial nahi hota, ya phone Tailscale asal me offline hai.
+- Chats saboot abhi NAHI. Asal permanent ilaaj embedded tsnet
+  phase hai; uske bina baar baar test karna Hero ko pareshan karega.
+
+## Beta.18 build jad-fix 22 Dec 12:13-12:33 IST
+- Run #37 fail: gomobile bind ko golang.org/x/mobile module graph me
+  nahi mila. Fix a06e9a5 push (Hero ek-shot order), run #38 me
+  overlay step pass — gomobile fix kaam kar gaya.
+- Run #38 nayi jad: app minSdkVersion 24, jinitsnet.aar minSdk 26
+  (-androidapi 26), manifest merger fail
+  (:app:processReleaseMainManifest).
+- Ilaaj chuna: gomobile -androidapi 24 (app minSdk 24 se barabar).
+  Wajah: gomobile ka minimum API 16 hai, flag hi AAR ka minSdk
+  tay karta hai; tsnet userspace node Android 7/API 24 par chalta
+  hai (TailSocks jaisi tsnet app ka minimum API 24 saboot). App ka
+  minSdk 26 karne se API 24-25 phone chhoot-te, woh seema lene ki
+  zaroorat nahi padi. tools:overrideLibrary andha nahi lagaya.
+- Ek file, ek commit push: branding/apply-branding.py,
+  commit c4dd774a22f48e789fdaf6dc3d51510234f706cd, remote read-back
+  byte-same, py_compile pass. Push se pehle remote head a06e9a5 aur
+  file byte-compare se divergence nahi mila. Ek hi approval card.
+- Naye Full Build ka pass/fail + release/APK saboot browser route
+  se parent ko verify karna hai (subagent ke paas live browser
+  nahi; release text-fetch cached/tag-less aaya). Chats daawa nahi.
+
+## Beta.19 direct relay bridge (22 Dec 2026, Hero gussa: "koi alag application nahi, direct karo")
+- Tailscale rasta POORA BAND. Hero ko alag app/login/VPN/approve page kuch nahi.
+- HEY JINI khud outbound relay (MQTT over TLS, broker.emqx.io:8883, backup HiveMQ) se judta hai; Strider bhi wahi judta hai. Relay chunne ki wajah: Hero ke maujooda Render free suspended, Supabase paused — naya signup bina yahi pakka rasta; relay sirf AES-GCM band packet le jaata hai, padh nahi sakta.
+- Phone par sirf ek switch. Pehli baar Settings me 8-akshar pair code dikhega, Hero woh Strider ko ek baar batayega; ECDH P-256 se chabi ban kar dono taraf save, uske baad code dobara nahi.
+- Request relay se aakar 127.0.0.1:8767 Jarvis bridge ko forward: full access (/jarvis /android /terminal /browser /notes), OTP/banking Tier 4 gate me hamesha band, audit log barkarar.
+- Gomobile tsnet AAR APK se hata (size bhi ghatega). Strider client: relay/strider-relay.mjs (pair/call/chats/ping).
