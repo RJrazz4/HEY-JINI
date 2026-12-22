@@ -30,6 +30,7 @@ import java.util.Locale
 fun buildStriderWindowView(ctx: Context): ScrollView {
     val root = LinearLayout(ctx).apply {
         orientation = LinearLayout.VERTICAL
+        gravity = Gravity.TOP
         setPadding(48, 48, 48, 48)
         setBackgroundColor(Color.parseColor("#0B1220"))
     }
@@ -102,7 +103,8 @@ fun buildStriderWindowView(ctx: Context): ScrollView {
         addView(root)
         layoutParams = LinearLayout.LayoutParams(
             LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.MATCH_PARENT)
-        gravity = Gravity.TOP
+        // ScrollView par gravity nahi hota (LinearLayout ka hai) — jad fix
+        isFillViewport = true
     }
 }
 

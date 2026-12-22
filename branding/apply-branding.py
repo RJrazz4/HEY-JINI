@@ -2063,12 +2063,19 @@ _try_patch("app/src/main/java/ai/antigem/MainActivity.kt",
             LaunchedEffect(networkActive) {''',
       "window page auto-add")
 
-# Version beta.21 (190)
+# Version beta.21 (190) — pakka regex set, chain string-match par
+# nirbhar nahi (run #42 log me beta.10 dikha tha, jad yahi nazuk chain)
 p = upstream / "version.json"
-if p.exists():
-    t = p.read_text(encoding="utf-8")
-    t = t.replace('"version_code": 189,\n    "version_name": "1.0.0-beta.20"',
-                  '"version_code": 190,\n    "version_name": "1.0.0-beta.21"')
-    p.write_text(t, encoding="utf-8")
-    print("version -> 1.0.0-beta.21 (190)")
+assert p.exists(), "version.json nahi mili"
+t = p.read_text(encoding="utf-8")
+import re as _re
+# beta entry jodi me badlo, stable 0.9.0 (169) wali entry chhuo mat
+t, _n1 = _re.subn(
+    r'"version_code":\s*\d+,\s*\n(\s*)"version_name":\s*"1\.0\.0-beta\.\d+"',
+    r'"version_code": 190,\n\g<1>"version_name": "1.0.0-beta.21"', t, count=1)
+assert _n1 == 1, f"version set fail n1={_n1}"
+p.write_text(t, encoding="utf-8")
+_chk = p.read_text(encoding="utf-8")
+assert '"version_code": 190' in _chk and "1.0.0-beta.21" in _chk, "version 190 verify fail"
+print("version -> 1.0.0-beta.21 (190) VERIFY OK")
 print("BETA21 STRIDER WINDOW PAGES DONE")
