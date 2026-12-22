@@ -2007,3 +2007,68 @@ if p.exists():
     p.write_text(t, encoding="utf-8")
     print("version -> 1.0.0-beta.20 (189)")
 print("BETA20 STRIDER WINDOW DONE")
+
+# 26) BETA.21 STRIDER WINDOW PAGES ME (Hero sudhar 22 Dec: floating
+#     button Pages kholne ka hai, usko bilkul mat hatana; Strider
+#     Window usi Pages list me ek aur page jodo, kuch replace/remove
+#     nahi). Floating button waisa hi; "window" item Pages/switcher
+#     me judta hai, tap par Strider Window khulta hai.
+_try_patch("app/src/main/java/ai/antigem/ui/components/FloatingSwitcherWidget.kt",
+      '    val navigateTo: (String) -> Unit = { id ->',
+      '''    val windowCtx = androidx.compose.ui.platform.LocalContext.current
+    val navigateTo: (String) -> Unit = { id ->''',
+      "switcher window context")
+_try_patch("app/src/main/java/ai/antigem/ui/components/FloatingSwitcherWidget.kt",
+      '            "teams" -> onNavigateToTeams()',
+      '''            "teams" -> onNavigateToTeams()
+            "window" -> windowCtx.startActivity(android.content.Intent(
+                windowCtx, ai.antigem.jini.bridge.StriderWindowActivity::class.java))''',
+      "switcher window navigate")
+_try_patch("app/src/main/java/ai/antigem/ui/components/FloatingSwitcherWidget.kt",
+      '                    "teams" -> Icons.Outlined.Groups',
+      '''                    "teams" -> Icons.Outlined.Groups
+                    "window" -> Icons.Outlined.GridView''',
+      "switcher window icon")
+_try_patch("app/src/main/java/ai/antigem/ui/components/FloatingSwitcherWidget.kt",
+      '                    "teams" -> L.common.teams',
+      '''                    "teams" -> L.common.teams
+                    "window" -> "Strider Window"''',
+      "switcher window label")
+_try_patch("app/src/main/java/ai/antigem/ui/components/PageOverview.kt",
+      '    "teams" -> OverviewPage("teams", AppViewMode.TEAMS, L.common.teams, Icons.Outlined.Groups)',
+      '''    "teams" -> OverviewPage("teams", AppViewMode.TEAMS, L.common.teams, Icons.Outlined.Groups)
+    "window" -> OverviewPage("window", AppViewMode.CHAT, "Strider Window", Icons.Outlined.GridView)''',
+      "pages overview window tile")
+_try_patch("app/src/main/java/ai/antigem/MainActivity.kt",
+      '''                                    when {
+                                        id == "terminal" -> openTerminalFromSwitcher()''',
+      '''                                    when {
+                                        id == "window" -> startActivity(android.content.Intent(
+                                            this@MainActivity,
+                                            ai.antigem.jini.bridge.StriderWindowActivity::class.java))
+                                        id == "terminal" -> openTerminalFromSwitcher()''',
+      "overview window open")
+_try_patch("app/src/main/java/ai/antigem/MainActivity.kt",
+      '''            LaunchedEffect(networkActive) {''',
+      '''            LaunchedEffect(Unit) {
+                // Strider Window Pages me ek baar khud jud jaye (Hero order);
+                // baad me Hero chahe to Pages settings se hata sakta hai.
+                val sp = getSharedPreferences("jarvis_prefs", android.content.Context.MODE_PRIVATE)
+                if (!sp.getBoolean("window_page_added", false)) {
+                    val cur = chatViewModel.authPreferences.getFloatingSwitcherItemsSync()
+                    if ("window" !in cur) chatViewModel.setFloatingSwitcherItems(cur + "window")
+                    sp.edit().putBoolean("window_page_added", true).apply()
+                }
+            }
+            LaunchedEffect(networkActive) {''',
+      "window page auto-add")
+
+# Version beta.21 (190)
+p = upstream / "version.json"
+if p.exists():
+    t = p.read_text(encoding="utf-8")
+    t = t.replace('"version_code": 189,\n    "version_name": "1.0.0-beta.20"',
+                  '"version_code": 190,\n    "version_name": "1.0.0-beta.21"')
+    p.write_text(t, encoding="utf-8")
+    print("version -> 1.0.0-beta.21 (190)")
+print("BETA21 STRIDER WINDOW PAGES DONE")
