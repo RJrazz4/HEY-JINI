@@ -1911,10 +1911,23 @@ if not _aar.exists():
     print("gomobile bind: jinitsnet.aar bana raha hoon...")
     _env = dict(_os.environ)
     _env["PATH"] = _env.get("PATH", "") + ":" + str(Path.home() / "go/bin")
+    # NDK khud dhoondho: runner par ANDROID_NDK_HOME hamesha set nahi
+    # hota, gomobile bind bina NDK ke fail hota hai.
+    if not _env.get("ANDROID_NDK_HOME"):
+        _sdk = _env.get("ANDROID_HOME") or _env.get("ANDROID_SDK_ROOT") or ""
+        _ndks = sorted(Path(_sdk, "ndk").glob("*")) if _sdk else []
+        if _ndks:
+            _env["ANDROID_NDK_HOME"] = str(_ndks[-1])
+            print("ANDROID_NDK_HOME ->", _env["ANDROID_NDK_HOME"])
     _sp.run(["go", "install", "golang.org/x/mobile/cmd/gomobile@latest"],
             check=True, env=_env)
-    _sp.run(["gomobile", "init"], check=True, env=_env)
+    _sp.run(["go", "install", "golang.org/x/mobile/cmd/gobind@latest"],
+            check=True, env=_env)
+    # gomobile bind: x/mobile module graph me lazmi hai (jad fix)
+    _sp.run(["go", "get", "golang.org/x/mobile@latest"],
+            cwd=_tsnet_dir, check=True, env=_env)
     _sp.run(["go", "mod", "tidy"], cwd=_tsnet_dir, check=True, env=_env)
+    _sp.run(["gomobile", "init"], check=True, env=_env)
     _sp.run(["gomobile", "bind", "-target=android/arm64", "-androidapi", "26",
              "-o", str(_aar), "."], cwd=_tsnet_dir, check=True, env=_env)
     print("jinitsnet.aar ban gaya:", _aar.stat().st_size)
