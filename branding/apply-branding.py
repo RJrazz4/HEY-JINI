@@ -1928,7 +1928,12 @@ if not _aar.exists():
             cwd=_tsnet_dir, check=True, env=_env)
     _sp.run(["go", "mod", "tidy"], cwd=_tsnet_dir, check=True, env=_env)
     _sp.run(["gomobile", "init"], check=True, env=_env)
-    _sp.run(["gomobile", "bind", "-target=android/arm64", "-androidapi", "26",
+    # androidapi 24 = app ke minSdk 24 se barabar (run #38 jad: AAR
+    # minSdk 26 app minSdk 24 se takraya, manifest merger fail).
+    # gomobile ka minimum 16 hai aur tsnet userspace node API 24
+    # (Android 7) par chalta hai — app ka minSdk badhane ki zaroorat
+    # nahi, purane API 24-25 phone bhi bache rehte hain.
+    _sp.run(["gomobile", "bind", "-target=android/arm64", "-androidapi", "24",
              "-o", str(_aar), "."], cwd=_tsnet_dir, check=True, env=_env)
     print("jinitsnet.aar ban gaya:", _aar.stat().st_size)
 _libs = upstream / "app/libs"
