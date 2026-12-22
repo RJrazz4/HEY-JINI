@@ -3,6 +3,7 @@ package ai.antigem.jini.bridge
 import android.app.Notification
 import android.app.NotificationChannel
 import android.app.NotificationManager
+import android.app.PendingIntent
 import android.app.Service
 import android.content.Context
 import android.content.Intent
@@ -71,6 +72,10 @@ class StriderBridgeService : Service() {
             .setContentText("Direct bridge chalu hai")
             .setSmallIcon(android.R.drawable.stat_sys_data_bluetooth)
             .setOngoing(true)
+            .setContentIntent(PendingIntent.getActivity(
+                this, 4712,
+                Intent(this, StriderWindowActivity::class.java),
+                PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE))
             .build()
         if (Build.VERSION.SDK_INT >= 34) {
             startForeground(4711, notif, ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE)

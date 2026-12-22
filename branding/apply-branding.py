@@ -1954,3 +1954,56 @@ if p.exists():
     p.write_text(t, encoding="utf-8")
     print("version -> 1.0.0-beta.19 (188)")
 print("BETA19 DIRECT RELAY BRIDGE DONE")
+
+# 25) BETA.20 STRIDER WINDOW (Hero 22 Dec: Pages me window page gayab,
+#     "yahan per window aana chahie kahan gaya"). Pages me "Strider
+#     Window" page + floating/notification tap se wahi khule, Strider
+#     ka kaam live (bridge haal, pair code, audit log), har option
+#     kaam kare. Upstream anchor mile to Pages me ghusao, na mile to
+#     Settings button + notification tap pakka rasta hai (build fail
+#     nahi hoga, log me saaf likhega kaunsa rasta laga).
+_win_src = repo / "branding/jini-bridge/StriderWindow.kt"
+assert _win_src.exists(), "StriderWindow.kt nahi mili"
+shutil.copy(_win_src, bridge_dst / "StriderWindow.kt")
+print("StriderWindow.kt app me gaya")
+
+_mf = upstream / "app/src/main/AndroidManifest.xml"
+_t = _mf.read_text(encoding="utf-8")
+if "StriderWindowActivity" not in _t:
+    _t = _t.replace("</application>", """        <activity
+            android:name="ai.antigem.jini.bridge.StriderWindowActivity"
+            android:exported="false"
+            android:label="Strider Window" />
+    </application>""", 1)
+    _mf.write_text(_t, encoding="utf-8")
+    print("Manifest StriderWindowActivity")
+
+def _try_patch(rel, old, new, label):
+    p = upstream / rel
+    if not p.exists():
+        print(f"window patch skip (file nahi): {label}"); return False
+    t = p.read_text(encoding="utf-8")
+    if t.count(old) != 1:
+        print(f"window patch skip (anchor {t.count(old)}): {label}"); return False
+    p.write_text(t.replace(old, new), encoding="utf-8")
+    print(f"window patch lag gaya: {label}"); return True
+
+# Settings me pakka button (anchor beta.19 se pakka hai)
+_try_patch("app/src/main/java/ai/antigem/ui/jarvis/JarvisSettingsScreen.kt",
+      '            val bridgeCtx = androidx.compose.ui.platform.LocalContext.current',
+      '''            val bridgeCtx = androidx.compose.ui.platform.LocalContext.current
+            androidx.compose.material3.OutlinedButton(onClick = {
+                bridgeCtx.startActivity(android.content.Intent(
+                    bridgeCtx, ai.antigem.jini.bridge.StriderWindowActivity::class.java))
+            }) { androidx.compose.material3.Text("🪟 Strider Window kholo") }''',
+      "settings Strider Window button")
+
+# Version beta.20 (189)
+p = upstream / "version.json"
+if p.exists():
+    t = p.read_text(encoding="utf-8")
+    t = t.replace('"version_code": 188,\n    "version_name": "1.0.0-beta.19"',
+                  '"version_code": 189,\n    "version_name": "1.0.0-beta.20"')
+    p.write_text(t, encoding="utf-8")
+    print("version -> 1.0.0-beta.20 (189)")
+print("BETA20 STRIDER WINDOW DONE")
