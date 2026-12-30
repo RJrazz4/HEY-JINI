@@ -706,23 +706,26 @@ reliability_dst.mkdir(parents=True, exist_ok=True)
 shutil.copy(reliability_src, reliability_dst / "JiniReliability.kt")
 print("JiniReliability.kt (telemetry+fallback+status) app me gaya")
 
-# 10a) Tier 4 gate: har android tool call code me jaancha jayega — prompt
-#      par bharosa band. OTP NEVER, destructive/banking/call/SMS/payment
-#      ASK (bina jini_user_confirmed ke tool rukega).
+# 10a) Tier 4 gate (H1/H2 hardened, fail-closed): har android tool call
+#      code me jaancha jayega — prompt par bharosa band, model-attested
+#      jini_user_confirmed ignore hota hai. OTP/password/PIN NEVER.
 patch(
     "app/src/main/java/ai/antigem/data/automation/AndroidAutomation.kt",
     """    suspend fun call(context: Context, name: String, args: JSONObject): JSONObject {
         notReadyMessage(context)?.let { return error(it) }""",
     """    suspend fun call(context: Context, name: String, args: JSONObject): JSONObject {
-        // HEY JINI Tier 4 safety gate: OTP kabhi nahi, destructive/banking/
-        // call/SMS/payment bina user ki saaf haan ke code me hi rukega
-        ai.antigem.jini.hybrid.JiniGate.refusal(name, args)?.let {
-            // Phase 1 wiring: gate ne roka — local telemetry (tool naam hi,
-            // args kabhi log nahi)
+        // HEY JINI Tier 4 safety gate (H1/H2 hardened, FAIL-CLOSED):
+        // model khud confirmation forge nahi kar sakta; gate error = block.
+        val preGateRefusal = try {
+            ai.antigem.jini.hybrid.JiniGate.refusal(name, args)
+        } catch (e: Throwable) {
+            "HEY JINI SAFETY GATE (fail-closed): jaanch error (${e.javaClass.simpleName}) — kaam roka gaya."
+        }
+        if (preGateRefusal != null) {
             runCatching {
                 ai.antigem.jini.reliability.JiniTelemetry.log(context, "gate_refusal", name)
             }
-            return error(it)
+            return error(preGateRefusal)
         }
         // HEY JINI Tier 2: element ka text/resource-id pakdo (node id nahi —
         // woh har call par badal jata hai), safal step cache me jayega
@@ -753,11 +756,11 @@ patch(
             }""",
     "Tier 2 action cache recording",
 )
-# Model ko gate ka niyam saaf batao (code gate ke saath, uske badle nahi)
+# Model ko gate ka niyam saaf batao (code gate ke saath, H1 sachhai ke saath)
 patch(
     "app/src/main/java/ai/antigem/data/automation/AndroidAutomation.kt",
     '"If a tool says a permission, ADB, Shizuku or root is missing, tell the user exactly what to do and stop."',
-    '"HEY JINI SAFETY GATE is in code: OTP/verification-code and password/PIN typing are NEVER allowed. " +\n        "Uninstall/install/force-stop, banking/UPI apps, calls, SMS, payments and destructive shell commands are refused " +\n        "unless you first ask the user in chat and they clearly agree, then retry the same call with jini_user_confirmed=true. " +\n        "If a tool says a permission, ADB, Shizuku or root is missing, tell the user exactly what to do and stop."',
+    '"HEY JINI SAFETY GATE is enforced in code (fail-closed): OTP/verification-code and password/PIN typing are NEVER allowed. " +\n        "Uninstall/install/force-stop, banking/UPI apps, calls, SMS, payments and destructive/wrapper shell commands are refused " +\n        "until the user confirms via the native HEY JINI UI approval card. Model-supplied flags like jini_user_confirmed are ignored. " +\n        "If a tool says a permission, ADB, Shizuku or root is missing, tell the user exactly what to do and stop."',
     "gate niyam model instructions me",
 )
 
@@ -823,12 +826,8 @@ patch(
     private fun jiniRecomputeEnabledModels() {""",
     "model jaanch crash-hardening",
 )
-patch(
-    "app/src/main/java/ai/antigem/data/automation/AndroidAutomation.kt",
-    "        ai.antigem.jini.hybrid.JiniGate.refusal(name, args)?.let {",
-    "        runCatching { ai.antigem.jini.hybrid.JiniGate.refusal(name, args) }.getOrNull()?.let {",
-    "gate crash-hardening",
-)
+# Gate fail-closed rehna chahiye (runCatching().getOrNull() fail-open hota hai — band!)
+print("gate already fail-closed in section 10a")
 patch(
     "app/src/main/java/ai/antigem/ui/chat/ChatViewModel.kt",
     """            val route = ai.antigem.jini.hybrid.JiniActionCache.cachedRoute(appCtx, content)
@@ -2087,7 +2086,7 @@ _try_patch("app/src/main/java/ai/antigem/MainActivity.kt",
             LaunchedEffect(networkActive) {''',
       "window page auto-add")
 
-# Version beta.22 (191) — pakka regex set, chain string-match par
+# Version beta.23 (192) — pakka regex set, chain string-match par
 # nirbhar nahi (run #42 log me beta.10 dikha tha, jad yahi nazuk chain)
 p = upstream / "version.json"
 assert p.exists(), "version.json nahi mili"
@@ -2096,10 +2095,440 @@ import re as _re
 # beta entry jodi me badlo, stable 0.9.0 (169) wali entry chhuo mat
 t, _n1 = _re.subn(
     r'"version_code":\s*\d+,\s*\n(\s*)"version_name":\s*"1\.0\.0-beta\.\d+"',
-    r'"version_code": 191,\n\g<1>"version_name": "1.0.0-beta.22"', t, count=1)
+    r'"version_code": 192,\n\g<1>"version_name": "1.0.0-beta.23"', t, count=1)
 assert _n1 == 1, f"version set fail n1={_n1}"
 p.write_text(t, encoding="utf-8")
 _chk = p.read_text(encoding="utf-8")
-assert '"version_code": 191' in _chk and "1.0.0-beta.22" in _chk, "version 191 verify fail"
-print("version -> 1.0.0-beta.22 (191) VERIFY OK")
+assert '"version_code": 192' in _chk and "1.0.0-beta.23" in _chk, "version 192 verify fail"
+print("version -> 1.0.0-beta.23 (192) VERIFY OK")
 print("BETA22 RELIABILITY+CURSOR DONE")
+
+# ------------------------------------------------------------------
+# 10c) Phase A: H1/H2 shell route bypass band + JiniCursorView /
+#      JiniOverlayService asal APK me wiring (beta.22 me copy hi
+#      nahi hua tha, isliye screen par cursor dikha hi nahi!)
+# ------------------------------------------------------------------
+overlay_dst = upstream / "app/src/main/java/ai/antigem/jini/overlay"
+overlay_dst.mkdir(parents=True, exist_ok=True)
+for fname in ("JiniCursorOverlay.kt", "JiniCursorView.kt", "JiniOverlayService.kt"):
+    src = repo / "branding/jini-overlay" / fname
+    assert src.exists(), f"overlay file nahi mili: {src}"
+    shutil.copy(src, overlay_dst / fname)
+print("10c: JiniCursorOverlay + JiniCursorView + JiniOverlayService app me gaye")
+
+# Manifest me SYSTEM_ALERT_WINDOW verify + JiniOverlayService register
+_mf = upstream / "app/src/main/AndroidManifest.xml"
+_t = _mf.read_text(encoding="utf-8")
+assert 'android.permission.SYSTEM_ALERT_WINDOW' in _t, "SYSTEM_ALERT_WINDOW manifest me nahi mila"
+if "JiniOverlayService" not in _t:
+    assert "</application>" in _t
+    _t = _t.replace(
+        "</application>",
+        """        <!-- HEY JINI Phase A: live cursor + scan + status pill overlay -->
+        <service
+            android:name="ai.antigem.jini.overlay.JiniOverlayService"
+            android:exported="false"
+            android:foregroundServiceType="specialUse">
+            <property
+                android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE"
+                android:value="HEY JINI computer-use cursor and voice-synced status overlay" />
+        </service>
+    </application>""",
+        1,
+    )
+    _mf.write_text(_t, encoding="utf-8")
+    print("10c: Manifest JiniOverlayService registered")
+
+# H2 route bypass fix: terminal_send_command (AndroidLocalBridgeServer.kt)
+patch(
+    "app/src/main/java/ai/antigem/data/remote/AndroidLocalBridgeServer.kt",
+    """                "terminal_send_command" -> {
+                    val sessionId = args.optString("session_id").ifBlank { null }
+                    val command = args.optString("command", "")
+                    val ctrlKey = args.optString("control_key").ifBlank { null }
+                    val appendEnter = args.optBoolean("append_enter", true)""",
+    """                "terminal_send_command" -> {
+                    val sessionId = args.optString("session_id").ifBlank { null }
+                    val command = args.optString("command", "")
+                    val ctrlKey = args.optString("control_key").ifBlank { null }
+                    val appendEnter = args.optBoolean("append_enter", true)
+                    // HEY JINI H2 (fail-closed): terminal MCP se adb/rish/su ya destructive bypass band
+                    val termRefusal = try {
+                        ai.antigem.jini.hybrid.JiniGate.refusal("terminal_send_command", args)
+                    } catch (e: Throwable) {
+                        "HEY JINI SAFETY GATE (fail-closed): terminal jaanch error (${e.javaClass.simpleName}) — roka gaya."
+                    }
+                    if (termRefusal != null) {
+                        runCatching {
+                            ai.antigem.jini.reliability.JiniTelemetry.log(
+                                appContext!!, "gate_refusal", "terminal_send_command"
+                            )
+                        }
+                        content.put(JSONObject().apply {
+                            put("type", "text")
+                            put("text", termRefusal)
+                        })
+                        return JSONObject().put("content", content).put("isError", true)
+                    }""",
+    "H2 gate terminal_send_command",
+)
+
+# H2 route bypass fix: REST /api/terminal/send (AndroidLocalBridgeServer.kt)
+patch(
+    "app/src/main/java/ai/antigem/data/remote/AndroidLocalBridgeServer.kt",
+    """            "send" -> {
+                val sessionId = bodyJson.optString("session_id").ifBlank { null }
+                val cmd = bodyJson.optString("command", "")
+                val ctrlKey = bodyJson.optString("control_key").ifBlank { null }
+                val appendEnter = bodyJson.optBoolean("append_enter", true)""",
+    """            "send" -> {
+                val sessionId = bodyJson.optString("session_id").ifBlank { null }
+                val cmd = bodyJson.optString("command", "")
+                val ctrlKey = bodyJson.optString("control_key").ifBlank { null }
+                val appendEnter = bodyJson.optBoolean("append_enter", true)
+                // HEY JINI H2 (fail-closed): REST /api/terminal/send route se bypass band
+                val restTermRefusal = try {
+                    ai.antigem.jini.hybrid.JiniGate.refusal("terminal_send_command", bodyJson)
+                } catch (e: Throwable) {
+                    "HEY JINI SAFETY GATE (fail-closed): terminal REST jaanch error (${e.javaClass.simpleName}) — roka gaya."
+                }
+                if (restTermRefusal != null) {
+                    appContext?.let { ctx ->
+                        runCatching {
+                            ai.antigem.jini.reliability.JiniTelemetry.log(ctx, "gate_refusal", "terminal_rest_send")
+                        }
+                    }
+                    sendResponse(out, 403, "application/json", JSONObject().put("error", restTermRefusal).toString())
+                    return
+                }""",
+    "H2 gate REST /api/terminal/send",
+)
+
+# H2 route bypass fix: POST /api/device/exec (DeviceAccess.kt)
+patch(
+    "app/src/main/java/ai/antigem/data/adb/DeviceAccess.kt",
+    """        val command = decode(headers["x-exec-command"])
+        if (command.isNullOrBlank()) return plain(out, 400, "No command").also { rememberExit(id, 2, "no command given") }""",
+    """        val command = decode(headers["x-exec-command"])
+        if (command.isNullOrBlank()) return plain(out, 400, "No command").also { rememberExit(id, 2, "no command given") }
+        // HEY JINI H2 (fail-closed): rish/android-su HTTP route par bhi gate lazmi
+        val execRefusal = try {
+            ai.antigem.jini.hybrid.JiniGate.refusal(
+                "device_exec",
+                org.json.JSONObject().put("command", command),
+            )
+        } catch (e: Throwable) {
+            "HEY JINI SAFETY GATE (fail-closed): device_exec jaanch error (${e.javaClass.simpleName}) — roka gaya."
+        }
+        if (execRefusal != null) {
+            rememberExit(id, 126, execRefusal)
+            return plain(out, 403, execRefusal)
+        }""",
+    "H2 gate device_exec",
+)
+
+# H1/H2 post-node gate (foreground banking package + password input field)
+# + JiniOverlayService wiring (scan sweep, voice-synced tap, typing caret)
+patch(
+    "app/src/main/java/ai/antigem/data/automation/AndroidAutomation.kt",
+    """        return runCatching {
+            when (name) {
+                "android_get_status" -> status(context, svc)
+                "android_get_device_info" -> text(deviceInfo(context, args.optString("sections")).toString(2))
+                "android_get_ui_tree" -> text(uiTree(svc, args.optString("filter").ifBlank { null }, args.optBoolean("all_windows"), args.optInt("max_elements", 300).coerceIn(10, 2000), t))
+                "android_screenshot" -> screenshot(context, svc, args.optInt("max_width", 1080).coerceIn(200, 4000), args.optInt("quality", 70).coerceIn(10, 100), t)
+                "android_tap" -> tap(svc, args, t)
+                "android_type_text" -> typeText(svc, args, t)""",
+    """        // HEY JINI H1/H2 runtime gate: foreground banking/UPI + password node + element text
+        val jiniFgPkg = frontPackage(svc, t).orEmpty()
+        val jiniPrivate = ai.antigem.data.privatespace.PrivateSpace.pageOpen ||
+            ai.antigem.jini.hybrid.JiniGate.isPrivateApp(jiniFgPkg)
+        val jiniTargetNode = if (name == "android_type_text" || name == "android_tap") {
+            element(args).second ?: if (name == "android_type_text") {
+                if (t.virtual) windowsOn(svc, t.displayId).firstNotNullOfOrNull { w -> w.root?.findFocus(AccessibilityNodeInfo.FOCUS_INPUT) }
+                else mainRoot(svc)?.findFocus(AccessibilityNodeInfo.FOCUS_INPUT)
+            } else null
+        } else null
+        val jiniIsPassword = (jiniTargetNode?.isPassword == true)
+        val runtimeRefusal = try {
+            ai.antigem.jini.hybrid.JiniGate.refusal(
+                tool = name,
+                args = args,
+                foregroundPkg = jiniFgPkg,
+                approvalToken = null,
+                isPasswordField = jiniIsPassword,
+            )
+        } catch (e: Throwable) {
+            "HEY JINI SAFETY GATE (fail-closed): runtime jaanch error (${e.javaClass.simpleName}) — roka gaya."
+        }
+        if (runtimeRefusal != null) {
+            runCatching {
+                ai.antigem.jini.reliability.JiniTelemetry.log(context, "gate_refusal", name)
+            }
+            if (jiniPrivate || jiniIsPassword) {
+                runCatching { ai.antigem.jini.overlay.JiniOverlayService.hideForPrivate(context) }
+            }
+            return error(runtimeRefusal)
+        }
+        return runCatching {
+            when (name) {
+                "android_get_status" -> status(context, svc)
+                "android_get_device_info" -> text(deviceInfo(context, args.optString("sections")).toString(2))
+                "android_get_ui_tree" -> {
+                    if (!t.virtual) runCatching {
+                        ai.antigem.jini.overlay.JiniOverlayService.showScanSweep(context, jiniFgPkg, jiniPrivate)
+                    }
+                    text(uiTree(svc, args.optString("filter").ifBlank { null }, args.optBoolean("all_windows"), args.optInt("max_elements", 300).coerceIn(10, 2000), t))
+                }
+                "android_screenshot" -> {
+                    if (!t.virtual) runCatching {
+                        ai.antigem.jini.overlay.JiniOverlayService.showScanSweep(context, jiniFgPkg, jiniPrivate)
+                    }
+                    screenshot(context, svc, args.optInt("max_width", 1080).coerceIn(200, 4000), args.optInt("quality", 70).coerceIn(10, 100), t)
+                }
+                "android_tap" -> {
+                    if (!t.virtual && !jiniPrivate) {
+                        val tapRect = Rect()
+                        val (tx, ty) = when {
+                            jiniTargetNode != null -> {
+                                jiniTargetNode.getBoundsInScreen(tapRect)
+                                tapRect.exactCenterX() to tapRect.exactCenterY()
+                            }
+                            args.has("x") && args.has("y") ->
+                                args.getDouble("x").toFloat() to args.getDouble("y").toFloat()
+                            else -> null to null
+                        }
+                        if (tx != null && ty != null) {
+                            val rawHint = args.optString("jini_element_text").trim().take(24)
+                            val labelHint = if (Regex("\\\\d{4,}").containsMatchIn(rawHint)) "" else rawHint
+                            val narration = if (labelHint.isNotBlank()) "$labelHint par tap kar raha hoon" else "Tap kar raha hoon"
+                            val proceed = runCatching {
+                                ai.antigem.jini.overlay.JiniOverlayService.animateAndWaitForTap(
+                                    context, tx, ty, narration, jiniFgPkg, jiniPrivate
+                                )
+                            }.getOrElse {
+                                !(ai.antigem.jini.overlay.JiniOverlayService.isPaused() ||
+                                    ai.antigem.jini.overlay.JiniOverlayService.isStopped())
+                            }
+                            if (!proceed) return@runCatching error("User ne action pause ya band kar diya — tap nahi kiya gaya.")
+                        }
+                    }
+                    tap(svc, args, t).also { res ->
+                        if (!t.virtual) runCatching {
+                            ai.antigem.jini.overlay.JiniOverlayService.markTapResult(
+                                context, !res.optBoolean("isError"), jiniFgPkg, jiniPrivate
+                            )
+                        }
+                    }
+                }
+                "android_type_text" -> {
+                    if (!t.virtual && !jiniPrivate && !jiniIsPassword && jiniTargetNode != null) {
+                        val fieldRect = Rect().also { jiniTargetNode.getBoundsInScreen(it) }
+                        runCatching {
+                            ai.antigem.jini.overlay.JiniOverlayService.showTypingCaret(
+                                context, fieldRect.exactCenterX(), fieldRect.exactCenterY(), jiniFgPkg, jiniPrivate
+                            )
+                        }
+                    }
+                    typeText(svc, args, t).also {
+                        if (!t.virtual) runCatching { ai.antigem.jini.overlay.JiniOverlayService.hideIdle(context) }
+                    }
+                }""",
+    "10c runtime gate + overlay wiring",
+)
+
+# Settings UI me SYSTEM_ALERT_WINDOW permission flow button
+_try_patch(
+    "app/src/main/java/ai/antigem/ui/jarvis/JarvisSettingsScreen.kt",
+    '            }) { androidx.compose.material3.Text("🪟 Strider Window kholo") }',
+    '''            }) { androidx.compose.material3.Text("🪟 Strider Window kholo") }
+            androidx.compose.material3.OutlinedButton(onClick = {
+                ai.antigem.jini.overlay.JiniOverlayService.requestOverlayPermission(bridgeCtx)
+            }) {
+                val hasPerm = ai.antigem.jini.overlay.JiniOverlayService.hasOverlayPermission(bridgeCtx)
+                androidx.compose.material3.Text(
+                    if (hasPerm) "Cursor overlay permission ✓" else "Cursor overlay permission chalu karo"
+                )
+            }''',
+    "10c overlay permission button",
+)
+print("STEP 10c OVERLAY + H1/H2 DONE")
+
+# ------------------------------------------------------------------
+# 10d) HISSA 3: JiniModelRouter branding/ me, live AGY registry,
+#      health-probe, Sabha auto-switch integration, strict minimal
+#      telemetry (SIRF model + ms + ok).
+# ------------------------------------------------------------------
+router_src = repo / "branding/jini-model-router/JiniModelRouter.kt"
+assert router_src.exists(), "JiniModelRouter.kt nahi mili"
+router_dst = upstream / "app/src/main/java/ai/antigem/jini/router"
+router_dst.mkdir(parents=True, exist_ok=True)
+shutil.copy(router_src, router_dst / "JiniModelRouter.kt")
+print("10d: JiniModelRouter.kt app me gaya")
+
+# AgyChatBackend: live registry sync + non-destructive routed select + turn telemetry
+patch(
+    "app/src/main/java/ai/antigem/data/agent/agy/AgyChatBackend.kt",
+    """        // Khaali list par purana "sab dikhao" fallback BAND — na-chalne wala
+        // model available dikhana hi woh jhooth hai jo Hero ne roka hai.
+        _enabledModels.value = filtered""",
+    """        // Khaali list par purana "sab dikhao" fallback BAND — na-chalne wala
+        // model available dikhana hi woh jhooth hai jo Hero ne roka hai.
+        _enabledModels.value = filtered
+        // HEY JINI 10d: live AGY model names/quota/cooldown router ko sync (zero hardcode)
+        runCatching {
+            ai.antigem.jini.router.JiniModelRouter.updateAgyLiveRegistry(
+                models = all,
+                quotaOf = { m ->
+                    if (groups.isEmpty()) null
+                    else {
+                        val g = ai.antigem.domain.model.AgyQuotaGroups.groupOf(m, groups, overrides)
+                        listOfNotNull(g?.fiveHour?.remaining, g?.tightestWeekly?.remaining).minOrNull()
+                    }
+                },
+                failedUntil = failedUntil,
+                nowMs = nowMs,
+            )
+        }""",
+    "10d agy live registry sync",
+)
+patch(
+    "app/src/main/java/ai/antigem/data/agent/agy/AgyChatBackend.kt",
+    """    fun selectModel(modelId: String) {""",
+    """    // HEY JINI 10d: auto-routed model sirf is chat turn par lagao,
+    // user ki saved preferred default setting ko overwrite na karo.
+    fun jiniSelectRoutedModel(modelId: String) {
+        if (modelId.isBlank() || modelId == _selectedModelId.value) return
+        _currentConversation.value?.takeIf { it.agent == AgentKind.AGY }?.let { chatModels[it.id] = modelId }
+        _selectedModelId.value = modelId
+        val conv = _currentConversation.value
+        if (conv != null && conv.agent == AgentKind.AGY) {
+            val updated = conv.copy(modelId = modelId)
+            _currentConversation.value = updated
+            _conversations.value = _conversations.value.map { if (it.id == updated.id) updated else it }
+        }
+    }
+
+    fun selectModel(modelId: String) {""",
+    "10d agy routed model select",
+)
+patch(
+    "app/src/main/java/ai/antigem/data/agent/agy/AgyChatBackend.kt",
+    """                                            val failed = msgs.lastOrNull()?.content?.contains("<!-- error:") == true
+                                            // HEY JINI: run fail = woh model 1 ghanta picker se bahar
+                                            if (failed) jiniMarkFailed(_selectedModelId.value)
+                                            store.onTurnEnded(kind, conversationId, failed, false)""",
+    """                                            val failed = msgs.lastOrNull()?.content?.contains("<!-- error:") == true
+                                            val activeMid = _selectedModelId.value
+                                            // HEY JINI 10d: health-probe + minimal telemetry (SIRF model + ms + ok)
+                                            runCatching {
+                                                val durMs = ai.antigem.jini.router.JiniModelRouter.consumeTurnDurationMs(conversationId)
+                                                ai.antigem.jini.router.JiniModelRouter.recordOutcome(
+                                                    kind, activeMid, durMs, !failed, if (failed) "turn_fail" else "ok"
+                                                )
+                                                ai.antigem.jini.router.JiniModelRouter.recordModelTelemetry(
+                                                    application, activeMid, durMs, !failed
+                                                )
+                                            }
+                                            // HEY JINI: run fail = woh model 1 ghanta picker se bahar
+                                            if (failed) jiniMarkFailed(activeMid)
+                                            store.onTurnEnded(kind, conversationId, failed, false)""",
+    "10d agy turn telemetry + probe",
+)
+
+# ChatViewModel: score+lane routing on AGY turns + turn start + Sabha auto-switch integration
+patch(
+    "app/src/main/java/ai/antigem/ui/chat/ChatViewModel.kt",
+    """        // HEY JINI auto-switch: bheja kaam yaad rakho, fail ho to dusra coder
+        if (delivery == null && content.isNotBlank()) {
+            runCatching {
+                val curAgent = currentConversation.value?.agent
+                if (curAgent != null) ai.antigem.jini.sabha.JiniSabha.rememberTask(
+                    curAgent, content,
+                    ai.antigem.jini.sabha.JiniSabha.handoffBrief(messages.value, curAgent))
+            }
+        }""",
+    """        // HEY JINI 10d + auto-switch: score+lane routing aur kaam yaad
+        if (delivery == null && content.isNotBlank()) {
+            runCatching {
+                val curConv = currentConversation.value
+                val curAgent = curConv?.agent
+                if (curConv != null && curAgent != null) {
+                    ai.antigem.jini.sabha.JiniSabha.rememberTask(
+                        curAgent, content,
+                        ai.antigem.jini.sabha.JiniSabha.handoffBrief(messages.value, curAgent))
+                    val rtr = ai.antigem.jini.router.JiniModelRouter
+                    if (rtr.autoRouteEnabled && curAgent == ai.antigem.domain.model.AgentKind.AGY) {
+                        val decision = rtr.decide(
+                            prompt = content,
+                            hasAttachments = _attachments.value.isNotEmpty(),
+                        )
+                        val picked = decision.selected
+                        if (picked != null && decision.lane != ai.antigem.jini.router.JiniModelRouter.Lane.REFLEX_LOCAL) {
+                            agyBackend.jiniSelectRoutedModel(picked.id)
+                        }
+                    }
+                    rtr.markTurnStart(curConv.id)
+                }
+            }
+        }""",
+    "10d chat router decision + turn start",
+)
+patch(
+    "app/src/main/java/ai/antigem/ui/chat/ChatViewModel.kt",
+    """                                val next = if (pend.switches >= 2) null
+                                    else sabha.pickNext(appCtx, agent, enabledAgents.value, pend.tried + agent)
+                                if (next == null) {
+                                    sabha.toast(appCtx, sabha.displayName(agent) + " " + kind.label +
+                                        " — dusra ready coder nahi mila, kaam yahin ruka hai")
+                                    sabha.clearPending()
+                                } else {
+                                    val note = "[HEY JINI auto-switch: " + sabha.displayName(agent) +
+                                        " " + kind.label + " ki wajah se ruk gaya. Neeche brief hai. " +
+                                        "Pehle current haal/files jaanch lo — aadha kaam ho chuka ho sakta hai, " +
+                                        "destructive kadam dobara mat chalao.]"
+                                    val prompt = listOf(note, pend.brief, "Ab ka kaam: " + pend.task)
+                                        .filter { it.isNotBlank() }.joinToString("\\n\\n")
+                                    startNewChat(next)
+                                    backendOf(next).sendMessage(prompt)""",
+    """                                val rtr = ai.antigem.jini.router.JiniModelRouter
+                                val switchDecision = rtr.decide(
+                                    prompt = pend.task,
+                                    priorFailureCount = pend.switches + 1,
+                                )
+                                val nextPick = if (pend.switches >= 2) null
+                                    else rtr.pickNextForSabha(
+                                        appCtx, agent, enabledAgents.value, pend.tried + agent, switchDecision.lane
+                                    )
+                                val next = nextPick?.first
+                                if (next == null) {
+                                    sabha.toast(appCtx, sabha.displayName(agent) + " " + kind.label +
+                                        " — dusra ready coder nahi mila, kaam yahin ruka hai")
+                                    sabha.clearPending()
+                                } else {
+                                    val note = "[HEY JINI auto-switch: " + sabha.displayName(agent) +
+                                        " " + kind.label + " ki wajah se ruk gaya. Neeche brief hai. " +
+                                        "Pehle current haal/files jaanch lo — aadha kaam ho chuka ho sakta hai, " +
+                                        "destructive kadam dobara mat chalao.]"
+                                    val prompt = listOf(note, pend.brief, "Ab ka kaam: " + pend.task)
+                                        .filter { it.isNotBlank() }.joinToString("\\n\\n")
+                                    startNewChat(next)
+                                    if (next == ai.antigem.domain.model.AgentKind.AGY && nextPick.second != null) {
+                                        agyBackend.jiniSelectRoutedModel(nextPick.second!!.id)
+                                    }
+                                    rtr.markTurnStart(currentConversation.value?.id.orEmpty())
+                                    backendOf(next).sendMessage(prompt)""",
+    "10d sabha auto-switch router integration",
+)
+patch(
+    "app/src/main/java/ai/antigem/ui/chat/ChatViewModel.kt",
+    """        store.onThreadMoved = { agent, from, to ->
+            viewModelScope.launch { messageQueue.rekey(agent, from, to) }
+        }""",
+    """        store.onThreadMoved = { agent, from, to ->
+            runCatching { ai.antigem.jini.router.JiniModelRouter.rekeyTurnStart(from, to) }
+            viewModelScope.launch { messageQueue.rekey(agent, from, to) }
+        }""",
+    "10d router rekey on thread move",
+)
+print("STEP 10d MODEL ROUTER DONE")
