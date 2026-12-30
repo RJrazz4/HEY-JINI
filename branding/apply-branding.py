@@ -695,6 +695,17 @@ hybrid_dst.mkdir(parents=True, exist_ok=True)
 shutil.copy(hybrid_src, hybrid_dst / "JiniHybrid.kt")
 print("JiniHybrid.kt (gate+router+cache) app me gaya")
 
+# 10b) Phase 1 Bharosa (29 Dec 2026, PLANNING-2026-12-28 Phase 1):
+# local telemetry (sensitive data kabhi log nahi) + fallback chain
+# faisla (switch max 2 -> offline router -> ruk kar sach) + honest
+# status. Naya system nahi — Sabha/Hybrid ke upar ki parat hai.
+reliability_src = repo / "branding/jini-reliability/JiniReliability.kt"
+assert reliability_src.exists(), "JiniReliability.kt nahi mili"
+reliability_dst = upstream / "app/src/main/java/ai/antigem/jini/reliability"
+reliability_dst.mkdir(parents=True, exist_ok=True)
+shutil.copy(reliability_src, reliability_dst / "JiniReliability.kt")
+print("JiniReliability.kt (telemetry+fallback+status) app me gaya")
+
 # 10a) Tier 4 gate: har android tool call code me jaancha jayega — prompt
 #      par bharosa band. OTP NEVER, destructive/banking/call/SMS/payment
 #      ASK (bina jini_user_confirmed ke tool rukega).
@@ -705,7 +716,14 @@ patch(
     """    suspend fun call(context: Context, name: String, args: JSONObject): JSONObject {
         // HEY JINI Tier 4 safety gate: OTP kabhi nahi, destructive/banking/
         // call/SMS/payment bina user ki saaf haan ke code me hi rukega
-        ai.antigem.jini.hybrid.JiniGate.refusal(name, args)?.let { return error(it) }
+        ai.antigem.jini.hybrid.JiniGate.refusal(name, args)?.let {
+            // Phase 1 wiring: gate ne roka — local telemetry (tool naam hi,
+            // args kabhi log nahi)
+            runCatching {
+                ai.antigem.jini.reliability.JiniTelemetry.log(context, "gate_refusal", name)
+            }
+            return error(it)
+        }
         // HEY JINI Tier 2: element ka text/resource-id pakdo (node id nahi —
         // woh har call par badal jata hai), safal step cache me jayega
         args.optString("element_id").takeIf { it.isNotBlank() }?.let { eid ->
@@ -766,6 +784,12 @@ patch(
                     if (!msg.startsWith("HEY JINI SAFETY GATE")) {
                         ai.antigem.jini.hybrid.JiniActionCache.recordRoute(appCtx, content, route)
                     }
+                    // Phase 1 wiring: offline route ka haal local telemetry me
+                    // (sirf route kind, user ka text kabhi log nahi)
+                    runCatching {
+                        ai.antigem.jini.reliability.JiniTelemetry.log(
+                            appCtx, "offline_route", route.kind)
+                    }
                     ai.antigem.jini.hybrid.JiniRouter.toast(appCtx, msg)
                 }
                 return true
@@ -801,8 +825,8 @@ patch(
 )
 patch(
     "app/src/main/java/ai/antigem/data/automation/AndroidAutomation.kt",
-    "        ai.antigem.jini.hybrid.JiniGate.refusal(name, args)?.let { return error(it) }",
-    "        runCatching { ai.antigem.jini.hybrid.JiniGate.refusal(name, args) }.getOrNull()?.let { return error(it) }",
+    "        ai.antigem.jini.hybrid.JiniGate.refusal(name, args)?.let {",
+    "        runCatching { ai.antigem.jini.hybrid.JiniGate.refusal(name, args) }.getOrNull()?.let {",
     "gate crash-hardening",
 )
 patch(

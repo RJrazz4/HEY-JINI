@@ -171,9 +171,15 @@ object JiniRouter {
         }
     }
 
-    private fun resultText(result: JSONObject): String =
-        result.optJSONArray("content")?.optJSONObject(0)?.optString("text")
-            ?.ifBlank { null } ?: "Ho gaya."
+    private fun resultText(result: JSONObject): String {
+        // H6 fix: fail hua kaam "Ho gaya" kabhi nahi bolega
+        val text = result.optJSONArray("content")?.optJSONObject(0)
+            ?.optString("text")?.ifBlank { null }
+        if (result.optBoolean("isError")) {
+            return text ?: "Kaam nahi hua — wajah saaf nahi mili."
+        }
+        return text ?: "Ho gaya."
+    }
 
     fun toast(context: Context, msg: String) {
         Toast.makeText(context, msg.take(120), Toast.LENGTH_SHORT).show()
