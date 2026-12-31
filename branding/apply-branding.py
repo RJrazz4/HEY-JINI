@@ -2532,3 +2532,83 @@ patch(
     "10d router rekey on thread move",
 )
 print("STEP 10d MODEL ROUTER DONE")
+
+# ------------------------------------------------------------------
+# 27) BETA.24 COMPUTER-USE (Hero 31 Dec: WhatsApp kholo bola, model
+#     app-list me bhatka; dono screen rakho; Hey Jini se aaye, kaam
+#     pura karke hi offline). Cursor overlay beta.23 me wired hai
+#     (10c); ye section JiniComputerUse ko APK me lata hai:
+#     REFLEX app-open chat darwaze par model se PEHLE, dono-screen
+#     router + wake gate + task lease + self-patch gate code me.
+# ------------------------------------------------------------------
+cu_src = repo / "branding/jini-computeruse/JiniComputerUse.kt"
+assert cu_src.exists(), "JiniComputerUse.kt nahi mili"
+cu_dst = upstream / "app/src/main/java/ai/antigem/jini/computeruse"
+cu_dst.mkdir(parents=True, exist_ok=True)
+shutil.copy(cu_src, cu_dst / "JiniComputerUse.kt")
+print("27: JiniComputerUse.kt app me gaya")
+
+# REFLEX: "WhatsApp kholo" -> seedha launch intent, model ko poochha
+# hi nahi. Anchor na mile to build fail nahi, log me saaf (try-patch).
+_try_patch("app/src/main/java/ai/antigem/ui/chat/ChatViewModel.kt",
+      """            // HEY JINI crash hardening: router fail ho to seedha LLM, crash nahi
+            val route = runCatching {""",
+      """            // HEY JINI beta.24 REFLEX app-open: jaana-pehchana app naam
+            // model se pehle seedha launch intent se khulega (WhatsApp jad)
+            val openReq = runCatching {
+                ai.antigem.jini.computeruse.JiniAppLauncher.parseOpenRequest(content)
+            }.getOrNull()
+            if (openReq != null) {
+                val launched = runCatching {
+                    ai.antigem.jini.computeruse.JiniAppLauncher.launch(appCtx, openReq)
+                }.getOrDefault(false)
+                ai.antigem.jini.hybrid.JiniRouter.toast(appCtx,
+                    if (launched) openReq.appName + " khol raha hoon"
+                    else openReq.appName + " nahi khul paya — app laga hai ya nahi jaancho")
+                return true
+            }
+            // HEY JINI crash hardening: router fail ho to seedha LLM, crash nahi
+            val route = runCatching {""",
+      "beta.24 REFLEX app-open chat darwaze par")
+
+# Manifest: wake (RECORD_AUDIO) + task lease (WAKE_LOCK, boot resume)
+# + cursor overlay permission pakki; known apps queries (Android 11+
+# package visibility — bina iske getLaunchIntentForPackage null dega,
+# yahi WhatsApp na khulne ki ek jad ho sakti hai).
+_mf = upstream / "app/src/main/AndroidManifest.xml"
+_t = _mf.read_text(encoding="utf-8")
+for _perm in ("RECORD_AUDIO", "WAKE_LOCK", "RECEIVE_BOOT_COMPLETED",
+              "SYSTEM_ALERT_WINDOW", "FOREGROUND_SERVICE",
+              "FOREGROUND_SERVICE_MICROPHONE", "FOREGROUND_SERVICE_SPECIAL_USE"):
+    if f"android.permission.{_perm}" not in _t:
+        assert "<application" in _t
+        _t = _t.replace("<application",
+            f'<uses-permission android:name="android.permission.{_perm}" />\n    <application', 1)
+        print(f"Manifest permission joda: {_perm}")
+for _pkg in ("com.whatsapp", "com.google.android.youtube", "com.android.chrome",
+             "com.google.android.gm", "org.telegram.messenger",
+             "com.instagram.android", "com.facebook.katana", "com.phonepe.app"):
+    if f'android:name="{_pkg}"' not in _t:
+        if "</queries>" in _t:
+            _t = _t.replace("</queries>",
+                f'        <package android:name="{_pkg}" />\n    </queries>', 1)
+        else:
+            _t = _t.replace("<application",
+                f'<queries>\n        <package android:name="{_pkg}" />\n    </queries>\n    <application', 1)
+        print(f"Manifest queries joda: {_pkg}")
+_mf.write_text(_t, encoding="utf-8")
+print("Manifest beta.24 permissions + queries pakke")
+
+# Version beta.24 (193) pakka regex set
+p = upstream / "version.json"
+assert p.exists(), "version.json nahi mili"
+t = p.read_text(encoding="utf-8")
+t, _n1 = _re.subn(
+    r'"version_code":\s*\d+,\s*\n(\s*)"version_name":\s*"1\.0\.0-beta\.\d+"',
+    r'"version_code": 193,\n\g<1>"version_name": "1.0.0-beta.24"', t, count=1)
+assert _n1 == 1, f"version set fail n1={_n1}"
+p.write_text(t, encoding="utf-8")
+_chk = p.read_text(encoding="utf-8")
+assert '"version_code": 193' in _chk and "1.0.0-beta.24" in _chk, "version 193 verify fail"
+print("version -> 1.0.0-beta.24 (193) VERIFY OK")
+print("BETA24 COMPUTER-USE DONE")
